@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
@@ -29,6 +30,79 @@ class BtPrintService {
   final String defaultSystem;
   final http.Client? httpClient;
   final Map<String, String> Function()? getAuthHeader;
+
+  // =============== PENGIRIMAN BERTAHAP =================
+  //
+  // Satu label ESC/POS ±70 KB. Dulu dikirim sekaligus (dan rangkap kedua
+  // langsung menyusul) — printer Bluetooth ber-buffer kecil membuang byte,
+  // salah menghitung panjang `GS v 0`, lalu mencetak sisa gambar sebagai
+  // teks acak. Sekarang: gambar dipotong per pita, dikirim per potongan
+  // dengan jeda (≈ kecepatan cetak), dan ada jeda antar rangkap / sebelum
+  // koneksi diputus job berikutnya.
+
+  /// Tinggi pita raster per perintah `GS v 0` (baris dot).
+  static const rasterBandHeight = 128;
+
+  /// Ukuran potongan per `writeBytes` dan jeda di antaranya (≈ 25 KB/s).
+  static const sendChunkSize = 1024;
+  static const sendChunkDelay = Duration(milliseconds: 40);
+
+  /// Jeda setelah satu rangkap terkirim, sebelum rangkap berikutnya.
+  static const betweenCopiesDelay = Duration(milliseconds: 1500);
+
+  /// Jeda setelah job selesai dikirim, supaya buffer printer habis tercetak
+  /// sebelum job berikutnya memutus koneksi (disconnect di awal job).
+  static const drainDelay = Duration(milliseconds: 1000);
+
+  /// Pembagian tinggi gambar menjadi pita ≤ [rasterBandHeight] baris.
+  @visibleForTesting
+  static List<({int start, int height})> rasterBands(
+    int imageHeight, {
+    int bandHeight = rasterBandHeight,
+  }) => [
+    for (var y = 0; y < imageHeight; y += bandHeight)
+      (
+        start: y,
+        height: imageHeight - y < bandHeight ? imageHeight - y : bandHeight,
+      ),
+  ];
+
+  /// Potong [bytes] menjadi bagian ≤ [size] byte (urutan tetap).
+  @visibleForTesting
+  static List<List<int>> chunks(List<int> bytes, {int size = sendChunkSize}) => [
+    for (var i = 0; i < bytes.length; i += size)
+      bytes.sublist(i, i + size > bytes.length ? bytes.length : i + size),
+  ];
+
+  /// Kirim [escBytes] sebanyak [copies] kali secara bertahap, lalu tunggu
+  /// buffer printer terkuras. Return false bila salah satu potongan gagal.
+  Future<bool> _sendPaced(
+    List<int> escBytes, {
+    int copies = 1,
+    Function(String)? onStatus,
+  }) async {
+    final parts = chunks(escBytes);
+    for (var c = 1; c <= copies; c++) {
+      onStatus?.call(
+        copies > 1 ? 'Mencetak rangkap $c dari $copies...' : 'Mencetak...',
+      );
+      for (final part in parts) {
+        final ok = await PrintBluetoothThermal.writeBytes(part);
+        if (!ok) {
+          debugPrint('🖨️ writeBytes gagal (rangkap $c/$copies)');
+          return false;
+        }
+        await Future.delayed(sendChunkDelay);
+      }
+      debugPrint(
+        '🖨️ Rangkap $c/$copies terkirim: ${escBytes.length} bytes, '
+        '${parts.length} potongan',
+      );
+      if (c < copies) await Future.delayed(betweenCopiesDelay);
+    }
+    await Future.delayed(drainDelay);
+    return true;
+  }
 
   // =============== URL BUILDER =================
 
@@ -214,9 +288,7 @@ class BtPrintService {
         return false;
       }
 
-      onStatus?.call('Mencetak...');
-      final ok = await PrintBluetoothThermal.writeBytes(escBytes);
-      debugPrint('🖨️ Write bytes result: $ok');
+      final ok = await _sendPaced(escBytes, onStatus: onStatus);
 
       if (ok) {
         onStatus?.call('✅ Berhasil dicetak!');
@@ -293,12 +365,7 @@ class BtPrintService {
         return false;
       }
 
-      var ok = true;
-      for (var i = 1; i <= n && ok; i++) {
-        onStatus?.call(n > 1 ? 'Mencetak rangkap $i dari $n...' : 'Mencetak...');
-        ok = await PrintBluetoothThermal.writeBytes(escBytes);
-        debugPrint('🖨️ Write bytes result (rangkap $i/$n): $ok');
-      }
+      final ok = await _sendPaced(escBytes, copies: n, onStatus: onStatus);
 
       if (ok) {
         onStatus?.call('✅ Berhasil dicetak!');
@@ -390,10 +457,8 @@ class BtPrintService {
       }
       debugPrint('✅ Connected to printer: $mac');
 
-      // Step 5: Kirim ESC/POS bytes
-      onStatus?.call('Mencetak...');
-      final ok = await PrintBluetoothThermal.writeBytes(escBytes);
-      debugPrint('🖨️ Write bytes result: $ok');
+      // Step 5: Kirim ESC/POS bytes (bertahap, lihat _sendPaced)
+      final ok = await _sendPaced(escBytes, onStatus: onStatus);
 
       if (ok) {
         onStatus?.call('✅ Berhasil dicetak!');
@@ -436,10 +501,16 @@ class BtPrintService {
   /// 5. Resize ke 576px dengan cubic interpolation
   /// 6. Floyd-Steinberg dithering → watermark/grayscale terpreservasi sebagai halftone dots
   /// 7. imageRaster dengan high density horizontal + vertical
+  ///
+  /// Gambar dikirim per PITA ([rasterBandHeight] baris per perintah
+  /// `GS v 0`), bukan satu perintah raksasa (~70 KB per label). Printer
+  /// dengan buffer kecil yang kehilangan beberapa byte hanya merusak satu
+  /// pita, tidak "tersesat" lalu mencetak sisa data gambar sebagai teks acak.
   Future<List<int>> _pdfToEscPos(Uint8List pdfBytes) async {
     final profile = await CapabilityProfile.load();
     final generator = Generator(PaperSize.mm80, profile);
-    final List<int> bytes = [];
+    // ESC @ di awal: buang sisa state/data rusak dari job sebelumnya.
+    final List<int> bytes = [...generator.reset()];
 
     // 203 DPI = resolusi fisik printer thermal 80mm (576 dot/line).
     final pages = Printing.raster(pdfBytes, dpi: 203);
@@ -457,13 +528,21 @@ class BtPrintService {
       final processed = LabelRaster.toImage(result);
       debugPrint('✂️ Page processed: ${result.height}px high');
 
-      bytes.addAll(
-        generator.imageRaster(
-          processed,
-          highDensityHorizontal: true,
-          highDensityVertical: true,
-        ),
-      );
+      for (final band in rasterBands(processed.height)) {
+        bytes.addAll(
+          generator.imageRaster(
+            img.copyCrop(
+              processed,
+              x: 0,
+              y: band.start,
+              width: processed.width,
+              height: band.height,
+            ),
+            highDensityHorizontal: true,
+            highDensityVertical: true,
+          ),
+        );
+      }
     }
 
     // feed(1) — satu baris kecil sebelum cut agar pisau tidak terlalu mepet

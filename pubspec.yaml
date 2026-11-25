@@ -2,7 +2,7 @@ name: pps_tablet
 description: "PPS Mobile"
 publish_to: "none"
 
-version: 1.0.211+370
+version: 1.0.212+371
 
 environment:
   sdk: ^3.8.0
