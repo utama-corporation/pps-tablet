@@ -2,34 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pps_tablet/core/utils/bt_print_service.dart';
 
 void main() {
-  test('raster bands cover the whole image without overlap', () {
-    final bands = BtPrintService.rasterBands(300, bandHeight: 128);
-    expect(bands.map((b) => [b.start, b.height]).toList(), [
-      [0, 128],
-      [128, 128],
-      [256, 44],
-    ]);
-    expect(bands.fold<int>(0, (s, b) => s + b.height), 300);
-    expect(BtPrintService.rasterBands(128, bandHeight: 128).length, 1);
-    expect(BtPrintService.rasterBands(0), isEmpty);
+  test('print wait scales with label height at a conservative speed', () {
+    // 280 baris/detik (35 mm/s @ 8 dot/mm) + margin 700 ms.
+    expect(BtPrintService.estimatedPrintTime(0).inMilliseconds, 700);
+    expect(BtPrintService.estimatedPrintTime(280).inMilliseconds, 1700);
+    // Label ±1000 baris (125 mm): ±3,6 s + margin.
+    expect(BtPrintService.estimatedPrintTime(1000).inMilliseconds, 4271);
   });
 
-  test('a typical label is split into many small GS v 0 bands', () {
-    // Label ±1000 dot tinggi -> 8 pita, bukan satu perintah raksasa.
-    expect(BtPrintService.rasterBands(1000).length, 8);
+  test('a taller label waits longer before the next copy', () {
     expect(
-      BtPrintService.rasterBands(1000).every(
-        (b) => b.height <= BtPrintService.rasterBandHeight,
-      ),
+      BtPrintService.estimatedPrintTime(1400) >
+          BtPrintService.estimatedPrintTime(1000),
       isTrue,
     );
-  });
-
-  test('chunks keep byte order and respect the size limit', () {
-    final bytes = List<int>.generate(2500, (i) => i % 256);
-    final parts = BtPrintService.chunks(bytes, size: 1024);
-    expect(parts.map((p) => p.length).toList(), [1024, 1024, 452]);
-    expect(parts.expand((p) => p).toList(), bytes);
-    expect(BtPrintService.chunks(const []), isEmpty);
   });
 }

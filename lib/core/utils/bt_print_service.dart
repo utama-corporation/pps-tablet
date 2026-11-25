@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
-import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
@@ -31,76 +30,56 @@ class BtPrintService {
   final http.Client? httpClient;
   final Map<String, String> Function()? getAuthHeader;
 
-  // =============== PENGIRIMAN BERTAHAP =================
+  // =============== PENGIRIMAN PER RANGKAP =================
   //
-  // Satu label ESC/POS ±70 KB. Dulu dikirim sekaligus (dan rangkap kedua
-  // langsung menyusul) — printer Bluetooth ber-buffer kecil membuang byte,
-  // salah menghitung panjang `GS v 0`, lalu mencetak sisa gambar sebagai
-  // teks acak. Sekarang: gambar dipotong per pita, dikirim per potongan
-  // dengan jeda (≈ kecepatan cetak), dan ada jeda antar rangkap / sebelum
-  // koneksi diputus job berikutnya.
+  // Satu label ESC/POS ±70 KB, dikirim sekaligus — cara ini terbukti tajam
+  // untuk SATU label. Masalahnya hanya saat data berikutnya (rangkap kedua /
+  // label berikutnya) langsung menyusul selagi printer masih mencetak:
+  // printer ber-buffer kecil membuang byte, salah menghitung panjang
+  // `GS v 0`, lalu mencetak sisa gambar sebagai teks acak.
+  //
+  // Jadi tiap rangkap tetap dikirim utuh, lalu kita MENUNGGU perkiraan waktu
+  // cetaknya sebelum mengirim rangkap berikutnya / sebelum job berikutnya
+  // memutus koneksi. (v1.0.212 sempat mengirim per potongan 1 KB dengan
+  // jeda — lebih lambat dari kecepatan cetak, printer berhenti-jalan dan
+  // hasilnya kasar/bergerigi; itu dibatalkan.)
 
-  /// Tinggi pita raster per perintah `GS v 0` (baris dot).
-  static const rasterBandHeight = 128;
+  /// Asumsi kecepatan cetak konservatif: 35 mm/s × 8 dot/mm (203 dpi).
+  static const assumedPrintLinesPerSecond = 280;
 
-  /// Ukuran potongan per `writeBytes` dan jeda di antaranya (≈ 25 KB/s).
-  static const sendChunkSize = 1024;
-  static const sendChunkDelay = Duration(milliseconds: 40);
+  /// Margin tambahan di atas perkiraan waktu cetak (potong/feed, latensi BT).
+  static const printWaitMargin = Duration(milliseconds: 700);
 
-  /// Jeda setelah satu rangkap terkirim, sebelum rangkap berikutnya.
-  static const betweenCopiesDelay = Duration(milliseconds: 1500);
-
-  /// Jeda setelah job selesai dikirim, supaya buffer printer habis tercetak
-  /// sebelum job berikutnya memutus koneksi (disconnect di awal job).
-  static const drainDelay = Duration(milliseconds: 1000);
-
-  /// Pembagian tinggi gambar menjadi pita ≤ [rasterBandHeight] baris.
+  /// Perkiraan waktu printer mencetak [rasterLines] baris dot + margin.
   @visibleForTesting
-  static List<({int start, int height})> rasterBands(
-    int imageHeight, {
-    int bandHeight = rasterBandHeight,
-  }) => [
-    for (var y = 0; y < imageHeight; y += bandHeight)
-      (
-        start: y,
-        height: imageHeight - y < bandHeight ? imageHeight - y : bandHeight,
-      ),
-  ];
+  static Duration estimatedPrintTime(int rasterLines) => Duration(
+    milliseconds:
+        (rasterLines * 1000 / assumedPrintLinesPerSecond).round() +
+        printWaitMargin.inMilliseconds,
+  );
 
-  /// Potong [bytes] menjadi bagian ≤ [size] byte (urutan tetap).
-  @visibleForTesting
-  static List<List<int>> chunks(List<int> bytes, {int size = sendChunkSize}) => [
-    for (var i = 0; i < bytes.length; i += size)
-      bytes.sublist(i, i + size > bytes.length ? bytes.length : i + size),
-  ];
-
-  /// Kirim [escBytes] sebanyak [copies] kali secara bertahap, lalu tunggu
-  /// buffer printer terkuras. Return false bila salah satu potongan gagal.
-  Future<bool> _sendPaced(
-    List<int> escBytes, {
+  /// Kirim [job] sebanyak [copies] kali; tiap rangkap dikirim utuh lalu
+  /// ditunggu sampai (perkiraan) selesai tercetak. Return false bila gagal.
+  Future<bool> _sendCopies(
+    _EscJob job, {
     int copies = 1,
     Function(String)? onStatus,
   }) async {
-    final parts = chunks(escBytes);
+    final wait = estimatedPrintTime(job.rasterLines);
     for (var c = 1; c <= copies; c++) {
       onStatus?.call(
         copies > 1 ? 'Mencetak rangkap $c dari $copies...' : 'Mencetak...',
       );
-      for (final part in parts) {
-        final ok = await PrintBluetoothThermal.writeBytes(part);
-        if (!ok) {
-          debugPrint('🖨️ writeBytes gagal (rangkap $c/$copies)');
-          return false;
-        }
-        await Future.delayed(sendChunkDelay);
-      }
+      final ok = await PrintBluetoothThermal.writeBytes(job.bytes);
       debugPrint(
-        '🖨️ Rangkap $c/$copies terkirim: ${escBytes.length} bytes, '
-        '${parts.length} potongan',
+        '🖨️ Rangkap $c/$copies: ${job.bytes.length} bytes, '
+        '${job.rasterLines} baris, tunggu ${wait.inMilliseconds} ms → $ok',
       );
-      if (c < copies) await Future.delayed(betweenCopiesDelay);
+      if (!ok) return false;
+      // Tunggu juga setelah rangkap terakhir: job berikutnya diawali
+      // disconnect, jangan sampai memotong data yang belum tercetak.
+      await Future.delayed(wait);
     }
-    await Future.delayed(drainDelay);
     return true;
   }
 
@@ -251,8 +230,8 @@ class BtPrintService {
       debugPrint('📄 PDF: ${pdfBytes.length} bytes');
 
       onStatus?.call('Memproses PDF...');
-      final escBytes = await _pdfToEscPos(pdfBytes);
-      debugPrint('🖨️ ESC/POS bytes: ${escBytes.length}');
+      final job = await _pdfToEscPos(pdfBytes);
+      debugPrint('🖨️ ESC/POS bytes: ${job.bytes.length}, baris: ${job.rasterLines}');
 
       onStatus?.call('Mengecek Bluetooth...');
       final btOn = await PrintBluetoothThermal.bluetoothEnabled;
@@ -288,7 +267,7 @@ class BtPrintService {
         return false;
       }
 
-      final ok = await _sendPaced(escBytes, onStatus: onStatus);
+      final ok = await _sendCopies(job, onStatus: onStatus);
 
       if (ok) {
         onStatus?.call('✅ Berhasil dicetak!');
@@ -328,8 +307,8 @@ class BtPrintService {
       }
 
       onStatus?.call('Memproses PDF...');
-      final escBytes = await _pdfToEscPos(pdfBytes);
-      debugPrint('🖨️ ESC/POS bytes: ${escBytes.length}');
+      final job = await _pdfToEscPos(pdfBytes);
+      debugPrint('🖨️ ESC/POS bytes: ${job.bytes.length}, baris: ${job.rasterLines}');
 
       onStatus?.call('Mengecek Bluetooth...');
       final btOn = await PrintBluetoothThermal.bluetoothEnabled;
@@ -365,7 +344,7 @@ class BtPrintService {
         return false;
       }
 
-      final ok = await _sendPaced(escBytes, copies: n, onStatus: onStatus);
+      final ok = await _sendCopies(job, copies: n, onStatus: onStatus);
 
       if (ok) {
         onStatus?.call('✅ Berhasil dicetak!');
@@ -411,8 +390,8 @@ class BtPrintService {
 
       // Step 2: Rasterize PDF → PNG images
       onStatus?.call('Memproses PDF...');
-      final escBytes = await _pdfToEscPos(pdfBytes);
-      debugPrint('🖨️ ESC/POS bytes: ${escBytes.length}');
+      final job = await _pdfToEscPos(pdfBytes);
+      debugPrint('🖨️ ESC/POS bytes: ${job.bytes.length}, baris: ${job.rasterLines}');
 
       // Step 3: Pastikan BT aktif di sistem
       onStatus?.call('Mengecek Bluetooth...');
@@ -457,8 +436,8 @@ class BtPrintService {
       }
       debugPrint('✅ Connected to printer: $mac');
 
-      // Step 5: Kirim ESC/POS bytes (bertahap, lihat _sendPaced)
-      final ok = await _sendPaced(escBytes, onStatus: onStatus);
+      // Step 5: Kirim ESC/POS bytes (lihat _sendCopies)
+      final ok = await _sendCopies(job, onStatus: onStatus);
 
       if (ok) {
         onStatus?.call('✅ Berhasil dicetak!');
@@ -502,15 +481,15 @@ class BtPrintService {
   /// 6. Floyd-Steinberg dithering → watermark/grayscale terpreservasi sebagai halftone dots
   /// 7. imageRaster dengan high density horizontal + vertical
   ///
-  /// Gambar dikirim per PITA ([rasterBandHeight] baris per perintah
-  /// `GS v 0`), bukan satu perintah raksasa (~70 KB per label). Printer
-  /// dengan buffer kecil yang kehilangan beberapa byte hanya merusak satu
-  /// pita, tidak "tersesat" lalu mencetak sisa data gambar sebagai teks acak.
-  Future<List<int>> _pdfToEscPos(Uint8List pdfBytes) async {
+  /// Mengembalikan juga total baris dot raster, dasar perkiraan waktu cetak
+  /// ([estimatedPrintTime]) supaya rangkap/label berikutnya tidak menyusul
+  /// sebelum yang ini selesai tercetak.
+  Future<_EscJob> _pdfToEscPos(Uint8List pdfBytes) async {
     final profile = await CapabilityProfile.load();
     final generator = Generator(PaperSize.mm80, profile);
     // ESC @ di awal: buang sisa state/data rusak dari job sebelumnya.
     final List<int> bytes = [...generator.reset()];
+    var rasterLines = 0;
 
     // 203 DPI = resolusi fisik printer thermal 80mm (576 dot/line).
     final pages = Printing.raster(pdfBytes, dpi: 203);
@@ -528,27 +507,27 @@ class BtPrintService {
       final processed = LabelRaster.toImage(result);
       debugPrint('✂️ Page processed: ${result.height}px high');
 
-      for (final band in rasterBands(processed.height)) {
-        bytes.addAll(
-          generator.imageRaster(
-            img.copyCrop(
-              processed,
-              x: 0,
-              y: band.start,
-              width: processed.width,
-              height: band.height,
-            ),
-            highDensityHorizontal: true,
-            highDensityVertical: true,
-          ),
-        );
-      }
+      rasterLines += processed.height;
+      bytes.addAll(
+        generator.imageRaster(
+          processed,
+          highDensityHorizontal: true,
+          highDensityVertical: true,
+        ),
+      );
     }
 
     // feed(1) — satu baris kecil sebelum cut agar pisau tidak terlalu mepet
     bytes.addAll(generator.feed(1));
     bytes.addAll(generator.cut());
 
-    return bytes;
+    return _EscJob(bytes, rasterLines);
   }
+}
+
+/// Data ESC/POS satu label + total baris dot raster-nya.
+class _EscJob {
+  const _EscJob(this.bytes, this.rasterLines);
+  final List<int> bytes;
+  final int rasterLines;
 }
