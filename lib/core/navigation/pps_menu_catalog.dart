@@ -525,14 +525,6 @@ abstract final class PpsMenuCatalog {
               permissions: ["retur:read"],
             ),
             PpsMenuItem(
-              id: "/warehouse/retur-beli",
-              title: "Retur Beli",
-              icon: Icons.keyboard_return_rounded,
-              webPath: "/warehouse/retur-beli",
-              route: "/shell/retur-beli",
-              permissions: ["returbeli:read"],
-            ),
-            PpsMenuItem(
               id: "/warehouse/retur-old",
               title: "Retur (Old)",
               icon: Icons.assignment_return_outlined,

@@ -1,8 +1,16 @@
-/// Kode kategori item Retur v3 — sesuai kontrak backend
-/// (`kodeKategori`: 'barangjadi' | 'furniturewip').
+/// Kode kategori item Retur v3 — sesuai kontrak backend (`kodeKategori`).
+/// Barang Dagang & Bahan Pendukung: label hasil retur selalu label kategorinya
+/// sendiri (juga saat Rusak), bukan label reject.
 class ReturV3Kategori {
   static const barangJadi = 'barangjadi';
   static const furnitureWip = 'furniturewip';
+  static const barangDagang = 'barangdagang';
+  static const bahanPendukung = 'bahanpendukung';
+
+  /// Kategori yang item Rusak-nya menghasilkan label Reject (dengan input
+  /// berat + jenis reject). Kategori lain tetap label kategorinya sendiri.
+  static bool rusakJadiReject(String kodeKategori) =>
+      kodeKategori == barangJadi || kodeKategori == furnitureWip;
 }
 
 /// Input kategori pilihan user saat menambah item — 'BAGUS' | 'REJECT'.
@@ -47,6 +55,13 @@ class ReturV3Item {
       kategoriInput.toUpperCase() == ReturV3KategoriInput.reject;
   bool get isBarangJadi => kodeKategori == ReturV3Kategori.barangJadi;
   bool get isFurnitureWip => kodeKategori == ReturV3Kategori.furnitureWip;
+  bool get isBarangDagang => kodeKategori == ReturV3Kategori.barangDagang;
+  bool get isBahanPendukung => kodeKategori == ReturV3Kategori.bahanPendukung;
+
+  /// Rusak + kategori Barang Jadi / Furniture WIP → generate label Reject
+  /// (perlu dialog berat & jenis reject).
+  bool get generatesRejectLabel =>
+      isReject && ReturV3Kategori.rusakJadiReject(kodeKategori);
   bool get hasGeneratedLabel =>
       generatedLabelCode != null && generatedLabelCode!.trim().isNotEmpty;
 

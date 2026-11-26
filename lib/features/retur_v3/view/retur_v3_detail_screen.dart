@@ -13,6 +13,8 @@ import '../../../core/utils/pdf_print_service.dart';
 import '../../../core/view/app_shell.dart';
 import '../../../core/view_model/label_print_lock_socket_manager.dart';
 import '../../../core/view_model/permission_view_model.dart';
+import '../../label/bahan_pend_support/repository/bahan_pend_support_repository.dart';
+import '../../label/barang_dagang/repository/barang_dagang_label_repository.dart';
 import '../../label/furniture_wip/repository/furniture_wip_repository.dart';
 import '../../label/packing/repository/packing_repository.dart';
 import '../../label/reject/repository/reject_repository.dart';
@@ -34,38 +36,69 @@ const _kKategoriReject = 'reject';
 
 // ── Print-flow helpers (mirrors lib/features/retur_v2/view/retur_v2_detail_screen.dart) ──
 
-String _featureOf(ReturV3Output o) {
-  switch (o.kodeKategori) {
+/// Cara cetak label per kategori output: kunci fitur antrian sinkron cetak,
+/// URL PDF, dan penanda "sudah dicetak". Satu sumber untuk cetak output
+/// maupun cetak ulang label asal (partial) supaya tidak ada kategori yang
+/// jatuh ke endpoint Barang Jadi (dulu Barang Dagang & Bahan Pendukung).
+typedef _LabelPrintTarget = ({
+  String feature,
+  String Function(String code) pdfUrl,
+  Future<int?> Function(String code) markAsPrinted,
+});
+
+@visibleForTesting
+String returV3PrintFeature(String kodeKategori) =>
+    _labelPrintTargetOf(kodeKategori).feature;
+
+@visibleForTesting
+String returV3PdfUrl(String kodeKategori, String code) =>
+    _labelPrintTargetOf(kodeKategori).pdfUrl(code);
+
+_LabelPrintTarget _labelPrintTargetOf(String kodeKategori) {
+  switch (kodeKategori) {
     case ReturV3Kategori.furnitureWip:
-      return 'furniture_wip';
+      return (
+        feature: 'furniture_wip',
+        pdfUrl: ApiConstants.furnitureWipLabelPdf,
+        markAsPrinted: (c) => FurnitureWipRepository().markAsPrinted(c),
+      );
     case _kKategoriReject:
-      return 'reject';
+      return (
+        feature: 'reject',
+        pdfUrl: ApiConstants.rejectLabelPdf,
+        markAsPrinted: (c) =>
+            RejectRepository(api: ApiClient()).markAsPrinted(c),
+      );
+    case ReturV3Kategori.barangDagang:
+      return (
+        feature: 'barang_dagang',
+        pdfUrl: ApiConstants.barangDagangLabelPdf,
+        markAsPrinted: (c) =>
+            BarangDagangLabelRepository(api: ApiClient()).markAsPrinted(c),
+      );
+    case ReturV3Kategori.bahanPendukung:
+      return (
+        feature: 'bahan_pendukung',
+        pdfUrl: ApiConstants.bahanPendukungLabelPdf,
+        markAsPrinted: (c) => BahanPendukungRepository().markAsPrinted(c),
+      );
     default:
-      return 'packing';
+      return (
+        feature: 'packing',
+        pdfUrl: ApiConstants.packingLabelPdf,
+        markAsPrinted: (c) =>
+            PackingRepository(api: ApiClient()).markAsPrinted(c),
+      );
   }
 }
 
-String _pdfUrlOf(ReturV3Output o) {
-  switch (o.kodeKategori) {
-    case ReturV3Kategori.furnitureWip:
-      return ApiConstants.furnitureWipLabelPdf(o.labelCode);
-    case _kKategoriReject:
-      return ApiConstants.rejectLabelPdf(o.labelCode);
-    default:
-      return ApiConstants.packingLabelPdf(o.labelCode);
-  }
-}
+String _featureOf(ReturV3Output o) => _labelPrintTargetOf(o.kodeKategori).feature;
 
-Future<int?> _markAsPrinted(ReturV3Output o) {
-  switch (o.kodeKategori) {
-    case ReturV3Kategori.furnitureWip:
-      return FurnitureWipRepository().markAsPrinted(o.labelCode);
-    case _kKategoriReject:
-      return RejectRepository(api: ApiClient()).markAsPrinted(o.labelCode);
-    default:
-      return PackingRepository(api: ApiClient()).markAsPrinted(o.labelCode);
-  }
-}
+String _pdfUrlOf(ReturV3Output o) =>
+    _labelPrintTargetOf(o.kodeKategori).pdfUrl(o.labelCode);
+
+Future<int?> _markAsPrinted(ReturV3Output o) =>
+    _labelPrintTargetOf(o.kodeKategori).markAsPrinted(o.labelCode);
 
 /// Detail 1 nomor Retur v3 — tampilan berubah menurut `statusRetur`:
 /// PENDING (tampilan item + keputusan), DIGANTI (generate label lalu scan
@@ -310,7 +343,7 @@ class _ReturV3DetailScreenState extends State<ReturV3DetailScreen> {
   Future<void> _generateLabel(ReturV3Item item) async {
     double? berat;
     int? idReject;
-    if (item.isReject) {
+    if (item.generatesRejectLabel) {
       final result = await showDialog<ReturV3RejectGenerateResult>(
         context: context,
         builder: (_) => ReturV3RejectGenerateDialog(
@@ -436,7 +469,7 @@ class _ReturV3DetailScreenState extends State<ReturV3DetailScreen> {
     await _printParentLabel(noLabel, kodeKategori);
   }
 
-  /// Cetak ulang label asal (furniturewip/barangjadi) — pola sama dengan
+  /// Cetak ulang label asal (semua kategori Retur v3) — pola sama dengan
   /// `_printEntries`: acquire print-lock → preview+print PDF → markAsPrinted
   /// & release lock (fallback ke `LabelPrintSyncQueue`). Pakai endpoint &
   /// repository label yang SUDAH ADA untuk label induk.
@@ -445,13 +478,9 @@ class _ReturV3DetailScreenState extends State<ReturV3DetailScreen> {
     final lockApi = LabelPrintLockApi();
     final lockVm = context.read<LabelPrintLockSocketManager>();
     final queue = context.read<LabelPrintSyncQueue>();
-    final isFurnitureWip = kodeKategori == 'furniturewip';
-    final feature = isFurnitureWip ? 'furniture_wip' : 'packing';
-    final pdfUrl = isFurnitureWip
-        ? ApiConstants.furnitureWipLabelPdf(noLabel)
-        : ApiConstants.packingLabelPdf(noLabel);
-    final furnitureWipRepo = FurnitureWipRepository();
-    final packingRepo = PackingRepository(api: ApiClient());
+    final target = _labelPrintTargetOf(kodeKategori);
+    final feature = target.feature;
+    final pdfUrl = target.pdfUrl(noLabel);
 
     var isLockAcquired = false;
     var isPrinted = false;
@@ -471,9 +500,7 @@ class _ReturV3DetailScreenState extends State<ReturV3DetailScreen> {
             var needsRelease = false;
 
             try {
-              final count = isFurnitureWip
-                  ? await furnitureWipRepo.markAsPrinted(noLabel)
-                  : await packingRepo.markAsPrinted(noLabel);
+              final count = await target.markAsPrinted(noLabel);
               if (count != null) lockVm.setPrintCount(noLabel, count);
             } catch (_) {
               needsIncrement = true;

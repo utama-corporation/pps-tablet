@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_error.dart';
+import '../../bahan_pendukung/penerimaan/repository/penerimaan_bahan_pendukung_repository.dart';
+import '../../penerimaan_barang_dagang/model/barang_dagang_master_item.dart';
+import '../../penerimaan_barang_dagang/repository/penerimaan_barang_dagang_repository.dart';
+import '../../production/shared/models/cabinet_material_item.dart';
 import '../../furniture_wip_type/model/furniture_wip_type_model.dart';
 import '../../furniture_wip_type/widgets/furniture_wip_type_dropdown.dart';
 import '../../mst_barang_jadi/model/mst_barang_jadi_model.dart';
@@ -29,15 +35,54 @@ class ReturV3ItemInput {
   });
 }
 
-/// Dialog tambah item retur: toggle kategori (Barang Jadi / Furniture WIP),
-/// dropdown jenis sesuai kategori, input pcs, dan toggle Bagus/Reject
-/// (kategoriInput) yang dipilih di awal sebelum keputusan PIC.
+/// Gudang acuan daftar master bahan pendukung (sama dengan form penerimaan
+/// bahan pendukung). Endpoint master mewajibkan gudang hanya untuk hitung
+/// stok; daftar materialnya tetap semua material aktif.
+const int _kBahanPendukungWarehouse = 5;
+
+/// Pilihan jenis untuk Barang Dagang / Bahan Pendukung (id + nama).
+typedef ReturV3JenisOption = ({int id, String nama});
+
+/// Dialog tambah item retur: toggle kategori (Barang Jadi / Furniture WIP /
+/// Barang Dagang / Bahan Pendukung), dropdown jenis sesuai kategori, input
+/// pcs, dan toggle Bagus/Rusak (kategoriInput) yang dipilih di awal sebelum
+/// keputusan PIC.
 class ReturV3ItemInputDialog extends StatefulWidget {
-  const ReturV3ItemInputDialog({super.key});
+  /// Sumber master Barang Dagang / Bahan Pendukung; default = API. Untuk test.
+  final Future<List<ReturV3JenisOption>> Function()? loadBarangDagang;
+  final Future<List<ReturV3JenisOption>> Function()? loadBahanPendukung;
+
+  const ReturV3ItemInputDialog({
+    super.key,
+    this.loadBarangDagang,
+    this.loadBahanPendukung,
+  });
 
   @override
   State<ReturV3ItemInputDialog> createState() =>
       _ReturV3ItemInputDialogState();
+}
+
+Future<List<ReturV3JenisOption>> _defaultLoadBarangDagang() async {
+  final items = await PenerimaanBarangDagangRepository(
+    api: ApiClient(),
+  ).fetchMasterBarangDagang();
+  return [
+    for (final BarangDagangMasterItem m in items)
+      if (m.enable && m.idBarangDagang > 0)
+        (id: m.idBarangDagang, nama: m.namaBarangDagang),
+  ]..sort((a, b) => a.nama.compareTo(b.nama));
+}
+
+Future<List<ReturV3JenisOption>> _defaultLoadBahanPendukung() async {
+  final items = await PenerimaanBahanPendukungRepository(
+    api: ApiClient(),
+  ).fetchMasterCabinetMaterials(idWarehouse: _kBahanPendukungWarehouse);
+  return [
+    for (final CabinetMaterialItem m in items)
+      if ((m.IdCabinetMaterial ?? 0) > 0)
+        (id: m.IdCabinetMaterial!, nama: m.Nama ?? '-'),
+  ]..sort((a, b) => a.nama.compareTo(b.nama));
 }
 
 class _ReturV3ItemInputDialogState extends State<ReturV3ItemInputDialog> {
@@ -46,6 +91,11 @@ class _ReturV3ItemInputDialogState extends State<ReturV3ItemInputDialog> {
 
   MstBarangJadi? _selectedBarangJadi;
   FurnitureWipType? _selectedFurnitureWip;
+  ReturV3JenisOption? _selectedOther;
+
+  /// Cache master per kategori (Barang Dagang / Bahan Pendukung).
+  final Map<String, List<ReturV3JenisOption>> _options = {};
+  final Map<String, String> _optionErrors = {};
 
   final _pcsCtrl = TextEditingController();
   String? _error;
@@ -54,6 +104,36 @@ class _ReturV3ItemInputDialogState extends State<ReturV3ItemInputDialog> {
   void dispose() {
     _pcsCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _ensureOptions(String kode) async {
+    if (_options.containsKey(kode)) return;
+    final loader = kode == ReturV3Kategori.barangDagang
+        ? (widget.loadBarangDagang ?? _defaultLoadBarangDagang)
+        : (widget.loadBahanPendukung ?? _defaultLoadBahanPendukung);
+    try {
+      final list = await loader();
+      if (!mounted) return;
+      setState(() {
+        _options[kode] = list;
+        _optionErrors.remove(kode);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _optionErrors[kode] = apiErrorMessage(e));
+    }
+  }
+
+  void _selectKategori(String kode) {
+    setState(() {
+      _kodeKategori = kode;
+      _selectedOther = null;
+      _error = null;
+    });
+    if (kode == ReturV3Kategori.barangDagang ||
+        kode == ReturV3Kategori.bahanPendukung) {
+      _ensureOptions(kode);
+    }
   }
 
   void _submit() {
@@ -72,13 +152,25 @@ class _ReturV3ItemInputDialogState extends State<ReturV3ItemInputDialog> {
       }
       idJenis = _selectedBarangJadi!.idJenis;
       namaJenis = _selectedBarangJadi!.namaJenis;
-    } else {
+    } else if (_kodeKategori == ReturV3Kategori.furnitureWip) {
       if (_selectedFurnitureWip == null) {
         setState(() => _error = 'Pilih jenis furniture WIP');
         return;
       }
       idJenis = _selectedFurnitureWip!.idCabinetWip;
       namaJenis = _selectedFurnitureWip!.nama;
+    } else {
+      final selected = _selectedOther;
+      if (selected == null) {
+        setState(
+          () => _error = _kodeKategori == ReturV3Kategori.barangDagang
+              ? 'Pilih jenis barang dagang'
+              : 'Pilih jenis bahan pendukung',
+        );
+        return;
+      }
+      idJenis = selected.id;
+      namaJenis = selected.nama;
     }
 
     Navigator.of(context).pop(
@@ -136,11 +228,13 @@ class _ReturV3ItemInputDialogState extends State<ReturV3ItemInputDialog> {
                       onChanged: (v) =>
                           setState(() => _selectedBarangJadi = v),
                     )
-                  else
+                  else if (_kodeKategori == ReturV3Kategori.furnitureWip)
                     FurnitureWipTypeDropdown(
                       onChanged: (v) =>
                           setState(() => _selectedFurnitureWip = v),
-                    ),
+                    )
+                  else
+                    _buildOtherJenisPicker(),
                   const SizedBox(height: 16),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,30 +287,80 @@ class _ReturV3ItemInputDialogState extends State<ReturV3ItemInputDialog> {
   }
 
   Widget _buildKategoriToggle() {
-    return Row(
+    Widget chip(String kode, String label) => Expanded(
+      child: _ToggleChip(
+        key: ValueKey('retur-kategori-$kode'),
+        label: label,
+        selected: _kodeKategori == kode,
+        onTap: () => _selectKategori(kode),
+      ),
+    );
+    return Column(
       children: [
-        Expanded(
-          child: _ToggleChip(
-            label: 'Barang Jadi',
-            selected: _kodeKategori == ReturV3Kategori.barangJadi,
-            onTap: () => setState(() {
-              _kodeKategori = ReturV3Kategori.barangJadi;
-              _error = null;
-            }),
-          ),
+        Row(
+          children: [
+            chip(ReturV3Kategori.barangJadi, 'Barang Jadi'),
+            const SizedBox(width: 8),
+            chip(ReturV3Kategori.furnitureWip, 'Furniture WIP'),
+          ],
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _ToggleChip(
-            label: 'Furniture WIP',
-            selected: _kodeKategori == ReturV3Kategori.furnitureWip,
-            onTap: () => setState(() {
-              _kodeKategori = ReturV3Kategori.furnitureWip;
-              _error = null;
-            }),
-          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            chip(ReturV3Kategori.barangDagang, 'Barang Dagang'),
+            const SizedBox(width: 8),
+            chip(ReturV3Kategori.bahanPendukung, 'Bahan Pendukung'),
+          ],
         ),
       ],
+    );
+  }
+
+  /// Dropdown jenis Barang Dagang / Bahan Pendukung (bisa diketik untuk cari).
+  Widget _buildOtherJenisPicker() {
+    final kode = _kodeKategori;
+    final label = kode == ReturV3Kategori.barangDagang
+        ? 'Jenis Barang Dagang'
+        : 'Jenis Bahan Pendukung';
+    final err = _optionErrors[kode];
+    if (err != null) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(err, style: TextStyle(color: Colors.red.shade700)),
+          ),
+          TextButton(
+            onPressed: () => _ensureOptions(kode),
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      );
+    }
+    final options = _options[kode];
+    if (options == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: LinearProgressIndicator(),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => DropdownMenu<ReturV3JenisOption>(
+        key: ValueKey('retur-jenis-$kode'),
+        width: constraints.maxWidth,
+        label: Text(label),
+        enableFilter: true,
+        requestFocusOnTap: true,
+        menuHeight: 320,
+        initialSelection: _selectedOther,
+        onSelected: (v) => setState(() {
+          _selectedOther = v;
+          _error = null;
+        }),
+        dropdownMenuEntries: [
+          for (final o in options)
+            DropdownMenuEntry<ReturV3JenisOption>(value: o, label: o.nama),
+        ],
+      ),
     );
   }
 
@@ -254,6 +398,7 @@ class _ToggleChip extends StatelessWidget {
   final Color color;
 
   const _ToggleChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

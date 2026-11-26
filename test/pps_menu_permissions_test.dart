@@ -22,9 +22,9 @@ void main() {
     'web order is preserved, only actual tablet screens have destinations',
     () {
       final items = PpsMenuCatalog.items.toList();
-      expect(items.length, 69);
-      expect(items.map((e) => e.id).toSet().length, 69);
-      expect(items.where((e) => e.isAvailable).length, 66);
+      expect(items.length, 68);
+      expect(items.map((e) => e.id).toSet().length, 68);
+      expect(items.where((e) => e.isAvailable).length, 65);
       expect(
         items.where((e) => !e.isAvailable).every((e) => e.comingSoon),
         isTrue,
@@ -157,7 +157,7 @@ void main() {
     },
   );
   test('global super-admin wildcard follows backend semantics', () {
-    expect(visible({'*'}).length, 66);
+    expect(visible({'*'}).length, 65);
     expect(PermissionRules.allows({'*'}, 'label_broker:read'), isTrue);
   });
   test('workspace & analytics follows the requested order', () {
