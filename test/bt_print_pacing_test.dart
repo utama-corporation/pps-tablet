@@ -17,4 +17,25 @@ void main() {
       isTrue,
     );
   });
+
+  test('label is split into complete raster bands', () {
+    final bands = BtPrintService.rasterBands(250, bandHeight: 96);
+    expect(bands.map((b) => b.start), [0, 96, 192]);
+    expect(bands.map((b) => b.height), [96, 96, 58]);
+    expect(BtPrintService.rasterBands(0), isEmpty);
+  });
+
+  test('bands stay at most the lead ahead of the print position', () {
+    // reset, 4 pita × 96 baris, feed+cut.
+    final offsets = BtPrintService.sendOffsets(
+      [0, 96, 96, 96, 96, 0],
+      linesPerSecond: 360,
+      leadLines: 192,
+    );
+    expect(offsets.map((d) => d.inMilliseconds), [0, 0, 0, 0, 267, 533]);
+    // Tidak pernah mundur.
+    for (var i = 1; i < offsets.length; i++) {
+      expect(offsets[i] >= offsets[i - 1], isTrue);
+    }
+  });
 }

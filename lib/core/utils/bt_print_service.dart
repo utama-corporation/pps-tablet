@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:printing/printing.dart';
@@ -38,9 +39,9 @@ class BtPrintService {
   // printer ber-buffer kecil membuang byte, salah menghitung panjang
   // `GS v 0`, lalu mencetak sisa gambar sebagai teks acak.
   //
-  // Jadi tiap rangkap tetap dikirim utuh, lalu kita MENUNGGU perkiraan waktu
-  // cetaknya sebelum mengirim rangkap berikutnya / sebelum job berikutnya
-  // memutus koneksi. (v1.0.212 sempat mengirim per potongan 1 KB dengan
+  // Jadi setelah tiap rangkap terkirim (per pita, lihat "Pita raster" di
+  // bawah) kita MENUNGGU perkiraan waktu cetaknya sebelum mengirim rangkap
+  // berikutnya / sebelum job berikutnya memutus koneksi. (v1.0.212 sempat mengirim per potongan 1 KB dengan
   // jeda — lebih lambat dari kecepatan cetak, printer berhenti-jalan dan
   // hasilnya kasar/bergerigi; itu dibatalkan.)
 
@@ -58,22 +59,88 @@ class BtPrintService {
         printWaitMargin.inMilliseconds,
   );
 
-  /// Kirim [job] sebanyak [copies] kali; tiap rangkap dikirim utuh lalu
-  /// ditunggu sampai (perkiraan) selesai tercetak. Return false bila gagal.
+  // ── Pita raster (v1.0.215) ──
+  //
+  // Mengirim ±70 KB sekaligus masih bisa meluap di printer portable
+  // (mis. Panda, baterai tidak penuh = cetak lebih lambat): sepertiga label
+  // tercetak, sisanya teks acak. Jadi gambar dipecah menjadi pita, tiap
+  // pita perintah `GS v 0` UTUH sendiri, dan tiap pita dikirim dalam SATU
+  // write (bukan potongan 1 KB seperti v1.0.212 yang membuat printer
+  // berhenti di tengah perintah → hasil kasar). Pita dikirim mendahului
+  // perkiraan posisi cetak sejauh [sendLeadLines] baris saja, jadi buffer
+  // printer tidak pernah berisi lebih dari ±2 pita.
+
+  /// Tinggi satu pita `GS v 0` (baris dot). 96 baris × 72 byte ≈ 7 KB.
+  static const rasterBandHeight = 96;
+
+  /// Kecepatan acuan pengiriman pita — sedikit di atas kecepatan cetak
+  /// konservatif supaya printer yang lebih cepat tidak sering menunggu.
+  static const sendLinesPerSecond = 360;
+
+  /// Seberapa jauh pengiriman boleh mendahului perkiraan posisi cetak.
+  static const sendLeadLines = 2 * rasterBandHeight;
+
+  /// Jeda minimal (sejak mulai kirim rangkap) sebelum tiap bagian dikirim,
+  /// berdasarkan jumlah baris raster bagian-bagian sebelumnya.
+  @visibleForTesting
+  static List<Duration> sendOffsets(
+    List<int> partLines, {
+    int linesPerSecond = sendLinesPerSecond,
+    int leadLines = sendLeadLines,
+  }) {
+    final offsets = <Duration>[];
+    var before = 0;
+    for (final lines in partLines) {
+      final ahead = before - leadLines;
+      offsets.add(
+        ahead <= 0
+            ? Duration.zero
+            : Duration(milliseconds: (ahead * 1000 / linesPerSecond).round()),
+      );
+      before += lines;
+    }
+    return offsets;
+  }
+
+  /// Pembagian tinggi gambar menjadi pita ≤ [bandHeight] baris.
+  @visibleForTesting
+  static List<({int start, int height})> rasterBands(
+    int imageHeight, {
+    int bandHeight = rasterBandHeight,
+  }) => [
+    for (var y = 0; y < imageHeight; y += bandHeight)
+      (
+        start: y,
+        height: imageHeight - y < bandHeight ? imageHeight - y : bandHeight,
+      ),
+  ];
+
+  /// Kirim [job] sebanyak [copies] kali; tiap rangkap dikirim per pita
+  /// (lihat [sendOffsets]) lalu ditunggu sampai (perkiraan) selesai
+  /// tercetak. Return false bila gagal.
   Future<bool> _sendCopies(
     _EscJob job, {
     int copies = 1,
     Function(String)? onStatus,
   }) async {
     final wait = estimatedPrintTime(job.rasterLines);
+    final offsets = sendOffsets([for (final p in job.parts) p.lines]);
     for (var c = 1; c <= copies; c++) {
       onStatus?.call(
         copies > 1 ? 'Mencetak rangkap $c dari $copies...' : 'Mencetak...',
       );
-      final ok = await PrintBluetoothThermal.writeBytes(job.bytes);
+      final clock = Stopwatch()..start();
+      var ok = true;
+      for (var i = 0; i < job.parts.length && ok; i++) {
+        final due = offsets[i] - clock.elapsed;
+        if (due > Duration.zero) await Future.delayed(due);
+        ok = await PrintBluetoothThermal.writeBytes(job.parts[i].bytes);
+      }
       debugPrint(
-        '🖨️ Rangkap $c/$copies: ${job.bytes.length} bytes, '
-        '${job.rasterLines} baris, tunggu ${wait.inMilliseconds} ms → $ok',
+        '🖨️ Rangkap $c/$copies: ${job.byteLength} bytes, '
+        '${job.parts.length} bagian, ${job.rasterLines} baris, '
+        'kirim ${clock.elapsedMilliseconds} ms, tunggu '
+        '${wait.inMilliseconds} ms → $ok',
       );
       if (!ok) return false;
       // Tunggu juga setelah rangkap terakhir: job berikutnya diawali
@@ -231,7 +298,7 @@ class BtPrintService {
 
       onStatus?.call('Memproses PDF...');
       final job = await _pdfToEscPos(pdfBytes);
-      debugPrint('🖨️ ESC/POS bytes: ${job.bytes.length}, baris: ${job.rasterLines}');
+      debugPrint('🖨️ ESC/POS bytes: ${job.byteLength}, baris: ${job.rasterLines}');
 
       onStatus?.call('Mengecek Bluetooth...');
       final btOn = await PrintBluetoothThermal.bluetoothEnabled;
@@ -308,7 +375,7 @@ class BtPrintService {
 
       onStatus?.call('Memproses PDF...');
       final job = await _pdfToEscPos(pdfBytes);
-      debugPrint('🖨️ ESC/POS bytes: ${job.bytes.length}, baris: ${job.rasterLines}');
+      debugPrint('🖨️ ESC/POS bytes: ${job.byteLength}, baris: ${job.rasterLines}');
 
       onStatus?.call('Mengecek Bluetooth...');
       final btOn = await PrintBluetoothThermal.bluetoothEnabled;
@@ -391,7 +458,7 @@ class BtPrintService {
       // Step 2: Rasterize PDF → PNG images
       onStatus?.call('Memproses PDF...');
       final job = await _pdfToEscPos(pdfBytes);
-      debugPrint('🖨️ ESC/POS bytes: ${job.bytes.length}, baris: ${job.rasterLines}');
+      debugPrint('🖨️ ESC/POS bytes: ${job.byteLength}, baris: ${job.rasterLines}');
 
       // Step 3: Pastikan BT aktif di sistem
       onStatus?.call('Mengecek Bluetooth...');
@@ -488,8 +555,7 @@ class BtPrintService {
     final profile = await CapabilityProfile.load();
     final generator = Generator(PaperSize.mm80, profile);
     // ESC @ di awal: buang sisa state/data rusak dari job sebelumnya.
-    final List<int> bytes = [...generator.reset()];
-    var rasterLines = 0;
+    final parts = <_EscPart>[_EscPart(generator.reset(), 0)];
 
     // 203 DPI = resolusi fisik printer thermal 80mm (576 dot/line).
     final pages = Printing.raster(pdfBytes, dpi: 203);
@@ -507,27 +573,46 @@ class BtPrintService {
       final processed = LabelRaster.toImage(result);
       debugPrint('✂️ Page processed: ${result.height}px high');
 
-      rasterLines += processed.height;
-      bytes.addAll(
-        generator.imageRaster(
+      // Satu perintah `GS v 0` per pita (lihat [rasterBandHeight]).
+      for (final band in rasterBands(processed.height)) {
+        final slice = img.copyCrop(
           processed,
-          highDensityHorizontal: true,
-          highDensityVertical: true,
-        ),
-      );
+          x: 0,
+          y: band.start,
+          width: processed.width,
+          height: band.height,
+        );
+        parts.add(
+          _EscPart(
+            generator.imageRaster(
+              slice,
+              highDensityHorizontal: true,
+              highDensityVertical: true,
+            ),
+            band.height,
+          ),
+        );
+      }
     }
 
     // feed(1) — satu baris kecil sebelum cut agar pisau tidak terlalu mepet
-    bytes.addAll(generator.feed(1));
-    bytes.addAll(generator.cut());
+    parts.add(_EscPart([...generator.feed(1), ...generator.cut()], 0));
 
-    return _EscJob(bytes, rasterLines);
+    return _EscJob(parts);
   }
 }
 
-/// Data ESC/POS satu label + total baris dot raster-nya.
-class _EscJob {
-  const _EscJob(this.bytes, this.rasterLines);
+/// Satu bagian kiriman ESC/POS: perintah utuh + jumlah baris dot raster-nya.
+class _EscPart {
+  const _EscPart(this.bytes, this.lines);
   final List<int> bytes;
-  final int rasterLines;
+  final int lines;
+}
+
+/// Data ESC/POS satu label, terbagi per pita raster.
+class _EscJob {
+  const _EscJob(this.parts);
+  final List<_EscPart> parts;
+  int get rasterLines => parts.fold(0, (s, p) => s + p.lines);
+  int get byteLength => parts.fold(0, (s, p) => s + p.bytes.length);
 }
