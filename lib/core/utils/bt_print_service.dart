@@ -69,13 +69,24 @@ class BtPrintService {
   // berhenti di tengah perintah → hasil kasar). Pita dikirim mendahului
   // perkiraan posisi cetak sejauh [sendLeadLines] baris saja, jadi buffer
   // printer tidak pernah berisi lebih dari ±2 pita.
+  //
+  // v1.0.216: bila printer sempat menunggu pita berikutnya, motor berhenti-
+  // jalan dan baris di sambungan bergeser (tulisan "dobel"). Maka pita
+  // dipotong di baris KOSONG (putih) — berhenti di situ tidak membekas.
 
-  /// Tinggi satu pita `GS v 0` (baris dot). 96 baris × 72 byte ≈ 7 KB.
+  /// Tinggi sasaran satu pita `GS v 0` (baris dot). 96 × 72 byte ≈ 7 KB.
   static const rasterBandHeight = 96;
 
-  /// Kecepatan acuan pengiriman pita — sedikit di atas kecepatan cetak
-  /// konservatif supaya printer yang lebih cepat tidak sering menunggu.
-  static const sendLinesPerSecond = 360;
+  /// Batas tinggi pita bila tidak ada baris kosong dekat sasaran (mis. di
+  /// area QR). 256 × 72 byte ≈ 18 KB.
+  static const rasterBandMaxHeight = 256;
+
+  /// Pita minimal sebelum boleh dipotong di baris kosong.
+  static const rasterBandMinHeight = 24;
+
+  /// Kecepatan acuan pengiriman pita — di atas kecepatan cetak konservatif
+  /// supaya printer yang lebih cepat jarang menunggu.
+  static const sendLinesPerSecond = 480;
 
   /// Seberapa jauh pengiriman boleh mendahului perkiraan posisi cetak.
   static const sendLeadLines = 2 * rasterBandHeight;
@@ -102,17 +113,51 @@ class BtPrintService {
     return offsets;
   }
 
-  /// Pembagian tinggi gambar menjadi pita ≤ [bandHeight] baris.
+  /// Pembagian gambar menjadi pita. [blankRows] = per baris, true bila
+  /// baris itu putih semua. Potongan dipilih di antara dua baris kosong
+  /// terdekat ke [target] (cari ke atas dulu, lalu ke bawah s.d. [max]);
+  /// bila tidak ada, dipotong di [target].
   @visibleForTesting
   static List<({int start, int height})> rasterBands(
-    int imageHeight, {
-    int bandHeight = rasterBandHeight,
-  }) => [
-    for (var y = 0; y < imageHeight; y += bandHeight)
-      (
-        start: y,
-        height: imageHeight - y < bandHeight ? imageHeight - y : bandHeight,
-      ),
+    List<bool> blankRows, {
+    int target = rasterBandHeight,
+    int min = rasterBandMinHeight,
+    int max = rasterBandMaxHeight,
+  }) {
+    final h = blankRows.length;
+    bool quietCut(int c) => c > 0 && c < h && blankRows[c - 1] && blankRows[c];
+    final bands = <({int start, int height})>[];
+    var start = 0;
+    while (start < h) {
+      if (h - start <= target) {
+        bands.add((start: start, height: h - start));
+        break;
+      }
+      int? cut;
+      for (var c = start + target; c >= start + min && cut == null; c--) {
+        if (quietCut(c)) cut = c;
+      }
+      for (var c = start + target + 1;
+          c <= start + max && c < h && cut == null;
+          c++) {
+        if (quietCut(c)) cut = c;
+      }
+      cut ??= start + target;
+      bands.add((start: start, height: cut - start));
+      start = cut;
+    }
+    return bands;
+  }
+
+  /// Baris yang seluruh pikselnya putih (aman jadi sambungan pita).
+  static List<bool> _blankRows(img.Image image) => [
+    for (var y = 0; y < image.height; y++)
+      () {
+        for (var x = 0; x < image.width; x++) {
+          if (image.getPixel(x, y).r < 128) return false;
+        }
+        return true;
+      }(),
   ];
 
   /// Kirim [job] sebanyak [copies] kali; tiap rangkap dikirim per pita
@@ -574,7 +619,7 @@ class BtPrintService {
       debugPrint('✂️ Page processed: ${result.height}px high');
 
       // Satu perintah `GS v 0` per pita (lihat [rasterBandHeight]).
-      for (final band in rasterBands(processed.height)) {
+      for (final band in rasterBands(_blankRows(processed))) {
         final slice = img.copyCrop(
           processed,
           x: 0,

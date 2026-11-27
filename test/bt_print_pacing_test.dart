@@ -18,11 +18,37 @@ void main() {
     );
   });
 
-  test('label is split into complete raster bands', () {
-    final bands = BtPrintService.rasterBands(250, bandHeight: 96);
+  List<bool> rows(int h, {Set<int> blank = const {}}) =>
+      [for (var y = 0; y < h; y++) blank.contains(y)];
+
+  test('without blank rows bands fall back to the target height', () {
+    final bands = BtPrintService.rasterBands(rows(250), target: 96);
     expect(bands.map((b) => b.start), [0, 96, 192]);
     expect(bands.map((b) => b.height), [96, 96, 58]);
-    expect(BtPrintService.rasterBands(0), isEmpty);
+    expect(BtPrintService.rasterBands(const []), isEmpty);
+  });
+
+  test('bands are cut between blank rows, nearest below the target', () {
+    // Baris kosong 70–75 dan 150–151: potong di 75 (bukan 96).
+    final blank = {for (var y = 70; y <= 75; y++) y, 150, 151};
+    final bands = BtPrintService.rasterBands(
+      rows(260, blank: blank),
+      target: 96,
+    );
+    expect(bands.first, (start: 0, height: 75));
+    // Dari 75: sasaran 171, kosong terdekat di bawahnya 151.
+    expect(bands[1], (start: 75, height: 76));
+    expect(bands.fold<int>(0, (s, b) => s + b.height), 260);
+  });
+
+  test('a tall printed block (QR) is kept whole up to the max height', () {
+    // Tidak ada baris kosong 0–199, lalu kosong di 200–201.
+    final bands = BtPrintService.rasterBands(
+      rows(300, blank: {200, 201}),
+      target: 96,
+      max: 256,
+    );
+    expect(bands.first, (start: 0, height: 201));
   });
 
   test('bands stay at most the lead ahead of the print position', () {
