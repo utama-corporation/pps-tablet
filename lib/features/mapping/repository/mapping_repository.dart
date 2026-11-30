@@ -34,9 +34,11 @@ class MappingRepository {
       throw Exception('Format data mapping lokasi tidak sesuai');
     }
 
+    // Menu Mapping: urut menurut kode lokasi (alami), bukan IdLokasi.
     return data
         .map((e) => MappingLokasi.fromJson(e as Map<String, dynamic>))
-        .toList();
+        .toList()
+      ..sort((a, b) => compareNatural(a.label, b.label));
   }
 
   Future<Map<String, dynamic>?> fetchLayout(String blok) async {

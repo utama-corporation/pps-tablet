@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_errors.dart';
+import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart'
+    show compareNatural;
 import '../model/mapping_v2_models.dart';
 import '../repository/mapping_v2_repository.dart';
 
@@ -79,7 +81,7 @@ class MappingV2ViewModel extends ChangeNotifier {
     try {
       final fetched = await repository.fetchLokasi(blok.blok);
       if (_disposed) return;
-      locations = fetched..sort((a, b) => a.idLokasi.compareTo(b.idLokasi));
+      locations = fetched..sort((a, b) => compareNatural(a.label, b.label));
     } catch (e) {
       if (!_disposed) error = _message(e);
     }

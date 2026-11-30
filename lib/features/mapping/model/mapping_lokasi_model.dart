@@ -33,11 +33,32 @@ class LokasiJenis {
       };
 }
 
+/// Bandingkan teks "alami": bagian angka dibandingkan sebagai angka,
+/// jadi PL1-2 < PL1-10 < PL2-1 (bukan urutan huruf biasa).
+int compareNatural(String a, String b) {
+  final re = RegExp(r'(\d+)|(\D+)');
+  final pa = re.allMatches(a.toUpperCase()).map((m) => m.group(0)!).toList();
+  final pb = re.allMatches(b.toUpperCase()).map((m) => m.group(0)!).toList();
+  for (var i = 0; i < pa.length && i < pb.length; i++) {
+    final na = int.tryParse(pa[i]);
+    final nb = int.tryParse(pb[i]);
+    final c = (na != null && nb != null) ? na.compareTo(nb) : pa[i].compareTo(pb[i]);
+    if (c != 0) return c;
+  }
+  return pa.length.compareTo(pb.length);
+}
+
 class MappingLokasi {
   final int idLokasi;
   final String blok;
   final String description;
   final bool enable;
+
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi), default "Blok-IdLokasi"
+  /// dan bisa diubah dari menu Mapping. Kosong pada backend lama.
+  final String kodeLokasi;
+
+  /// Teks lokasi di menu Mapping: KodeLokasi, atau Blok+IdLokasi bila kosong.
   final String label;
   final List<LokasiJenis> jenisList;
   final int totalLabel;
@@ -49,6 +70,7 @@ class MappingLokasi {
     required this.blok,
     required this.description,
     required this.enable,
+    this.kodeLokasi = '',
     required this.label,
     this.jenisList = const [],
     this.totalLabel = 0,
@@ -70,6 +92,7 @@ class MappingLokasi {
     final rawId = json['IdLokasi'];
     final rawEnable = json['Enable'];
     final rawJenisList = json['JenisList'];
+    final kode = (json['KodeLokasi'] ?? '').toString().trim();
 
     return MappingLokasi(
       idLokasi: rawId is num
@@ -80,7 +103,10 @@ class MappingLokasi {
       enable: rawEnable is bool
           ? rawEnable
           : rawEnable?.toString().toLowerCase() == 'true',
-      label: '${(json['Blok'] ?? '').toString()}${rawId is num ? rawId.toInt() : int.tryParse(rawId?.toString() ?? '') ?? 0}',
+      kodeLokasi: kode,
+      label: kode.isNotEmpty
+          ? kode
+          : '${(json['Blok'] ?? '').toString()}${rawId is num ? rawId.toInt() : int.tryParse(rawId?.toString() ?? '') ?? 0}',
       jenisList: rawJenisList is List
           ? rawJenisList
               .map((e) => LokasiJenis.fromJson(e as Map<String, dynamic>))

@@ -11,6 +11,7 @@ class EditLokasiDialog extends StatefulWidget {
   final String blok;
   final int idLokasi;
   final String lokasiLabel;
+  final String initialKodeLokasi;
   final List<LokasiJenis> initialJenisList;
 
   const EditLokasiDialog({
@@ -18,6 +19,7 @@ class EditLokasiDialog extends StatefulWidget {
     required this.blok,
     required this.idLokasi,
     required this.lokasiLabel,
+    this.initialKodeLokasi = '',
     this.initialJenisList = const [],
   });
 
@@ -29,9 +31,16 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
   final _repo = MappingRepository(api: ApiClient());
   final _editorKey = GlobalKey<JenisPairListEditorState>();
 
+  late final _kodeCtrl = TextEditingController(text: widget.initialKodeLokasi);
   bool _saving = false;
   String? _error;
   List<JenisPairValue> _pairs = [];
+
+  @override
+  void dispose() {
+    _kodeCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _save() async {
     setState(() {
@@ -41,6 +50,8 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
     try {
       await _repo.updateLokasi(widget.blok, widget.idLokasi, {
         'JenisList': _pairs.map((p) => p.toJson()).toList(),
+        // Kosong = kembali ke kode default Blok-IdLokasi (diisi server).
+        'KodeLokasi': _kodeCtrl.text.trim(),
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -102,6 +113,20 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
                     style: TextStyle(fontSize: 11, color: Colors.red.shade700),
                   ),
                 ),
+              TextField(
+                key: const ValueKey('edit-lokasi-kode'),
+                controller: _kodeCtrl,
+                maxLength: 30,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  labelText: 'Kode Lokasi',
+                  helperText:
+                      'Kosongkan untuk kode default ${widget.blok}-${widget.idLokasi}',
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
               JenisPairListEditor(
                 key: _editorKey,
                 repository: _repo,

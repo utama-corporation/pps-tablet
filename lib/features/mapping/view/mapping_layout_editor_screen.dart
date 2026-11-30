@@ -915,6 +915,7 @@ class _EditorViewState extends State<_EditorView> {
                       blok: widget.blok,
                       idLokasi: cell.idLokasi ?? 0,
                       lokasiLabel: cell.lokasiLabel ?? '',
+                      initialKodeLokasi: lokasi?.kodeLokasi ?? '',
                       initialJenisList: lokasi?.jenisList ?? const [],
                     ),
                   );

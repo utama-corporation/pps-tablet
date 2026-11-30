@@ -69,7 +69,7 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
     final query = _locationSearchQuery.trim().toLowerCase();
     if (query.isEmpty) return locations;
     return locations.where((location) {
-      final locationName = '${blok.blok}${location.idLokasi}'.toLowerCase();
+      final locationName = location.label.toLowerCase();
       final matchesName = locationName.contains(query);
       final matchesJenis = location.jenisList.any(
         (jenis) => jenis.namaJenis.toLowerCase().contains(query),
@@ -306,7 +306,7 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
     final blok = viewModel.selectedBlok;
     final location = viewModel.selectedLocation;
     if (location != null && blok != null) {
-      return '${blok.blok}${location.idLokasi} (${viewModel.totalData})';
+      return '${location.label} (${viewModel.totalData})';
     }
     if (blok != null) return '${blok.blok} (${viewModel.locations.length})';
     return 'Mapping V2';
@@ -616,7 +616,7 @@ class _LocationMenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locationName = '${blok.blok}${location.idLokasi}';
+    final locationName = location.label;
     final hasData = location.totalLabel > 0;
 
     final accentColor = !location.enable

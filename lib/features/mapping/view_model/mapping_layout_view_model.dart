@@ -99,6 +99,18 @@ class MappingLayoutViewModel extends ChangeNotifier {
   Future<void> refreshLokasi() async {
     try {
       lokasiList = await repository.fetchLokasiByBlok(blok);
+      // Kode lokasi / jenis bisa berubah dari dialog Edit Lokasi.
+      for (final row in _grid) {
+        for (final cell in row) {
+          if (cell.type != CellType.lokasi || cell.idLokasi == null) continue;
+          final lokasi = lokasiList
+              .where((l) => l.idLokasi == cell.idLokasi)
+              .firstOrNull;
+          if (lokasi == null) continue;
+          cell.lokasiLabel = lokasi.label;
+          cell.lokasiDescription = lokasi.namaJenis;
+        }
+      }
       notifyListeners();
     } catch (_) {}
   }
