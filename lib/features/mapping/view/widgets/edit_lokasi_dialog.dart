@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 import 'package:pps_tablet/features/mapping/repository/mapping_repository.dart';
 import 'package:pps_tablet/features/mapping/view/widgets/jenis_pair_list_editor.dart';
+import 'package:pps_tablet/features/mapping/view/widgets/lokasi_induk_kode_fields.dart';
 import 'package:pps_tablet/core/network/api_client.dart';
 
 const Color _primary = Color(0xFF0D47A1);
@@ -14,6 +15,12 @@ class EditLokasiDialog extends StatefulWidget {
   final String initialKodeLokasi;
   final List<LokasiJenis> initialJenisList;
 
+  /// Induk saat ini (null = bukan sublokasi).
+  final int? initialIdLokasiInduk;
+
+  /// Semua lokasi di blok ini, untuk pilihan "Induk Lokasi".
+  final List<MappingLokasi> lokasiBlok;
+
   const EditLokasiDialog({
     super.key,
     required this.blok,
@@ -21,6 +28,8 @@ class EditLokasiDialog extends StatefulWidget {
     required this.lokasiLabel,
     this.initialKodeLokasi = '',
     this.initialJenisList = const [],
+    this.initialIdLokasiInduk,
+    this.lokasiBlok = const [],
   });
 
   @override
@@ -32,6 +41,13 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
   final _editorKey = GlobalKey<JenisPairListEditorState>();
 
   late final _kodeCtrl = TextEditingController(text: widget.initialKodeLokasi);
+  late int? _idInduk = widget.initialIdLokasiInduk;
+
+  /// Calon induk (satu tingkat): lokasi lain di blok ini yang bukan sublokasi.
+  late final List<MappingLokasi> _indukOptions =
+      indukCandidates(widget.lokasiBlok, widget.idLokasi);
+  late final int _jumlahSub =
+      jumlahSublokasi(widget.lokasiBlok, widget.idLokasi);
   bool _saving = false;
   String? _error;
   List<JenisPairValue> _pairs = [];
@@ -50,8 +66,10 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
     try {
       await _repo.updateLokasi(widget.blok, widget.idLokasi, {
         'JenisList': _pairs.map((p) => p.toJson()).toList(),
-        // Kosong = kembali ke kode default Blok-IdLokasi (diisi server).
+        // Kosong = kembali ke kode default Blok+IdLokasi (diisi server).
         'KodeLokasi': _kodeCtrl.text.trim(),
+        // Hanya dikirim bila diubah (induk lama yang nonaktif tidak ikut terhapus).
+        if (_idInduk != widget.initialIdLokasiInduk) 'IdLokasiInduk': _idInduk,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -84,10 +102,24 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
             ),
           ),
           const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'Edit Lokasi',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Edit Lokasi',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  'Blok ${widget.blok} · ID ${widget.idLokasi}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey.shade500,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -113,17 +145,38 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
                     style: TextStyle(fontSize: 11, color: Colors.red.shade700),
                   ),
                 ),
-              TextField(
-                key: const ValueKey('edit-lokasi-kode'),
+              if (_jumlahSub > 0)
+                Container(
+                  key: const ValueKey('lokasi-induk-info'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _primary.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Lokasi ini induk dari $_jumlahSub sublokasi, jadi tidak bisa punya induk.',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                )
+              else
+                IndukLokasiDropdown(
+                  options: _indukOptions,
+                  value: _idInduk,
+                  onChanged:
+                      _saving ? null : (v) => setState(() => _idInduk = v),
+                ),
+              const SizedBox(height: 12),
+              KodeLokasiField(
                 controller: _kodeCtrl,
-                maxLength: 30,
-                textCapitalization: TextCapitalization.characters,
-                decoration: InputDecoration(
-                  labelText: 'Kode Lokasi',
-                  helperText:
-                      'Kosongkan untuk kode default ${widget.blok}-${widget.idLokasi}',
-                  isDense: true,
-                  border: const OutlineInputBorder(),
+                enabled: !_saving,
+                template: kodeLokasiTemplate(
+                  blok: widget.blok,
+                  idLokasi: widget.idLokasi,
+                  induk: widget.lokasiBlok
+                      .where((l) => l.idLokasi == _idInduk)
+                      .firstOrNull,
+                  lokasiBlok: widget.lokasiBlok,
                 ),
               ),
               const SizedBox(height: 12),

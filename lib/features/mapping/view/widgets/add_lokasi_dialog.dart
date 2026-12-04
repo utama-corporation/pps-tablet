@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 import 'package:pps_tablet/features/mapping/repository/mapping_repository.dart';
 import 'package:pps_tablet/features/mapping/view/widgets/jenis_pair_list_editor.dart';
+import 'package:pps_tablet/features/mapping/view/widgets/lokasi_induk_kode_fields.dart';
 import 'package:pps_tablet/core/network/api_client.dart';
 
 const Color _primary = Color(0xFF0D47A1);
@@ -12,11 +14,19 @@ class AddLokasiDialog extends StatefulWidget {
   final String? namaWarehouse;
   final Set<int> existingIds;
 
+  /// Semua lokasi di blok ini (pilihan induk & template kode).
+  final List<MappingLokasi> lokasiBlok;
+
+  /// Induk awal, mis. dari menu "Tambah Sublokasi" di sel layout.
+  final int? initialIdLokasiInduk;
+
   const AddLokasiDialog({
     super.key,
     required this.blok,
     this.namaWarehouse,
     this.existingIds = const {},
+    this.lokasiBlok = const [],
+    this.initialIdLokasiInduk,
   });
 
   @override
@@ -26,6 +36,12 @@ class AddLokasiDialog extends StatefulWidget {
 class _AddLokasiDialogState extends State<AddLokasiDialog> {
   final _repo = MappingRepository(api: ApiClient());
   late final TextEditingController _idCtrl;
+  // Kode tidak diisi otomatis: user ketik sendiri atau tekan "Ambil" template.
+  final _kodeCtrl = TextEditingController();
+  late int? _idInduk = widget.initialIdLokasiInduk;
+
+  MappingLokasi? get _induk =>
+      widget.lokasiBlok.where((l) => l.idLokasi == _idInduk).firstOrNull;
   final _editorKey = GlobalKey<JenisPairListEditorState>();
 
   bool _saving = false;
@@ -44,6 +60,7 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
   @override
   void dispose() {
     _idCtrl.dispose();
+    _kodeCtrl.dispose();
     super.dispose();
   }
 
@@ -78,6 +95,9 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
         'IdLokasi': _parsedId,
         'JenisList': _pairs.map((p) => p.toJson()).toList(),
         'Enable': true,
+        // Kosong = kode default Blok+IdLokasi (diisi server).
+        'KodeLokasi': _kodeCtrl.text.trim(),
+        if (_idInduk != null) 'IdLokasiInduk': _idInduk,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -115,9 +135,12 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Tambah Lokasi',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                Text(
+                  _induk == null
+                      ? 'Tambah Lokasi'
+                      : 'Tambah Sublokasi di ${_induk!.label}',
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700),
                 ),
                 if (widget.namaWarehouse?.isNotEmpty == true)
                   Text(
@@ -223,9 +246,29 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
                 ),
               ],
               const SizedBox(height: 14),
+              IndukLokasiDropdown(
+                // Satu tingkat: sublokasi tidak bisa dipilih jadi induk.
+                options: indukCandidates(widget.lokasiBlok, null),
+                value: _idInduk,
+                onChanged: _saving ? null : (v) => setState(() => _idInduk = v),
+              ),
+              const SizedBox(height: 12),
+              KodeLokasiField(
+                controller: _kodeCtrl,
+                enabled: !_saving,
+                template: kodeLokasiTemplate(
+                  blok: widget.blok,
+                  idLokasi: _parsedId,
+                  induk: _induk,
+                  lokasiBlok: widget.lokasiBlok,
+                ),
+              ),
+              const SizedBox(height: 12),
               JenisPairListEditor(
                 key: _editorKey,
                 repository: _repo,
+                // Dari "Tambah Sublokasi": jenis awal ikut induknya.
+                initial: _induk?.jenisList ?? const [],
                 onChanged: (pairs) => setState(() => _pairs = pairs),
               ),
             ],

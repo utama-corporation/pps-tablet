@@ -649,7 +649,7 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
                 : RefreshIndicator(
                     onRefresh: vm.loadLokasi,
                     child: AtlasDataTable<LokasiRow>(
-                      columns: _lokasiColumns,
+                      columns: _lokasiColumns(vm),
                       items: lokasis,
                       isLoading: vm.lokasiLoading,
                       errorMessage: lokasis.isEmpty ? vm.lokasiError : '',
@@ -846,7 +846,9 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
     );
   }
 
-  List<AtlasTableColumn<LokasiRow>> get _lokasiColumns => [
+  List<AtlasTableColumn<LokasiRow>> _lokasiColumns(
+    MasterBlokLokasiViewModel vm,
+  ) => [
     AtlasTableColumn(
       title: 'ID',
       width: 70,
@@ -860,6 +862,32 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
           color: r.textColor,
         ),
       ),
+    ),
+    AtlasTableColumn(
+      title: 'KODE',
+      flex: 2,
+      cellBuilder: (_, row, r) {
+        final induk = vm.indukLabelOf(row);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              row.label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: r.textColor,
+              ),
+            ),
+            if (induk != null)
+              Text(
+                '↳ sublokasi dari $induk',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF6B778C)),
+              ),
+          ],
+        );
+      },
     ),
     AtlasTableColumn(
       title: 'DESKRIPSI',

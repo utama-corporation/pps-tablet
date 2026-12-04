@@ -319,10 +319,8 @@ class _MappingLokasiView extends StatelessWidget {
     return GestureDetector(
       onTap: isLokasi
           ? () {
-              final lokasi = vm.lokasiList
-                  .where((l) => l.idLokasi == cell.idLokasi)
-                  .firstOrNull;
-              if (lokasi != null) _showLabelDialog(context, lokasi);
+              final lokasi = vm.lokasiById(cell.idLokasi);
+              if (lokasi != null) _showLabelDialog(context, vm, lokasi);
             }
           : null,
       child: Container(
@@ -379,9 +377,11 @@ class _MappingLokasiView extends StatelessWidget {
 
   // Struktur: ID besar → divider → jenis (tengah) → footer bar ikon ringkasan.
   Widget _buildLokasiCellContent(MappingLokasiViewModel vm, GridCell cell) {
-    final lokasi = vm.lokasiList
-        .where((l) => l.idLokasi == cell.idLokasi)
-        .firstOrNull;
+    // Total sudah termasuk sublokasi (bila ada).
+    final lokasi = vm.rolledLokasi(cell.idLokasi);
+    final subCount = cell.idLokasi == null
+        ? 0
+        : vm.sublokasiOf(cell.idLokasi!).length;
     final hasLabel = (lokasi?.totalLabel ?? 0) > 0;
 
     return Column(
@@ -422,7 +422,7 @@ class _MappingLokasiView extends StatelessWidget {
                 : Colors.grey.withValues(alpha: 0.06),
             border: Border(top: BorderSide(color: Colors.grey.shade200)),
           ),
-          child: _buildFooterIcons(lokasi),
+          child: _buildFooterIcons(lokasi, subCount: subCount),
         ),
       ],
     );
@@ -498,7 +498,7 @@ class _MappingLokasiView extends StatelessWidget {
   }
 
   // Ikon + angka untuk jumlah label & berat/qty — tanpa label teks "label"/"kg"/"pcs".
-  Widget _buildFooterIcons(MappingLokasi? lokasi) {
+  Widget _buildFooterIcons(MappingLokasi? lokasi, {int subCount = 0}) {
     if (lokasi == null) {
       return Center(
         child: Icon(
@@ -541,6 +541,19 @@ class _MappingLokasiView extends StatelessWidget {
             const SizedBox(width: 3),
             Text(
               uomText,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+          if (subCount > 0) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.account_tree_rounded, size: 12, color: color),
+            const SizedBox(width: 3),
+            Text(
+              '$subCount',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -682,7 +695,7 @@ class _MappingLokasiView extends StatelessWidget {
               spacing: 10,
               runSpacing: 10,
               children: vm.lokasiList
-                  .map((item) => _buildLokasiCard(context, item))
+                  .map((item) => _buildLokasiCard(context, vm, item))
                   .toList(),
             ),
           ),
@@ -691,9 +704,16 @@ class _MappingLokasiView extends StatelessWidget {
     );
   }
 
-  Widget _buildLokasiCard(BuildContext context, MappingLokasi item) {
+  Widget _buildLokasiCard(
+    BuildContext context,
+    MappingLokasiViewModel vm,
+    MappingLokasi item,
+  ) {
+    final induk = vm.lokasiById(item.idLokasiInduk);
+    final subCount = vm.sublokasiOf(item.idLokasi).length;
+    final rolled = vm.rolledLokasi(item.idLokasi) ?? item;
     return GestureDetector(
-      onTap: () => _showLabelDialog(context, item),
+      onTap: () => _showLabelDialog(context, vm, item),
       child: Container(
         width: 80,
         height: 100,
@@ -725,6 +745,16 @@ class _MappingLokasiView extends StatelessWidget {
                   height: 1,
                 ),
               ),
+              if (induk != null || subCount > 0) ...[
+                const SizedBox(height: 2),
+                Text(
+                  induk != null ? '↳ ${induk.label}' : '+$subCount sub',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 8.5, color: Colors.grey.shade600),
+                ),
+              ],
               const SizedBox(height: 4),
               Text(
                 item.namaJenis.isNotEmpty ? item.namaJenis : '-',
@@ -738,7 +768,7 @@ class _MappingLokasiView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              _buildStockBadge(item),
+              _buildStockBadge(rolled),
             ],
           ),
         ),
@@ -746,7 +776,11 @@ class _MappingLokasiView extends StatelessWidget {
     );
   }
 
-  void _showLabelDialog(BuildContext context, MappingLokasi item) {
+  void _showLabelDialog(
+    BuildContext context,
+    MappingLokasiViewModel lokasiVm,
+    MappingLokasi item,
+  ) {
     final vm = MappingLabelViewModel(
       repository: MappingRepository(api: ApiClient()),
     )..load(blok: item.blok, idLokasi: item.idLokasi);
@@ -755,7 +789,12 @@ class _MappingLokasiView extends StatelessWidget {
       context: context,
       builder: (_) => ChangeNotifierProvider.value(
         value: vm,
-        child: LabelDialog(lokasi: item),
+        child: LabelDialog(
+          lokasi: item,
+          indukLabel: lokasiVm.lokasiById(item.idLokasiInduk)?.label,
+          sublokasi: lokasiVm.sublokasiOf(item.idLokasi),
+          onOpenSublokasi: (sub) => _showLabelDialog(context, lokasiVm, sub),
+        ),
       ),
     ).whenComplete(() => vm.dispose());
   }

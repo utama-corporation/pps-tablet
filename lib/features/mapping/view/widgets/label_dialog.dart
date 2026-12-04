@@ -15,7 +15,21 @@ const Color _primary = Color(0xFF0D47A1);
 class LabelDialog extends StatefulWidget {
   final MappingLokasi lokasi;
 
-  const LabelDialog({super.key, required this.lokasi});
+  /// Kode lokasi induk bila [lokasi] adalah sublokasi.
+  final String? indukLabel;
+
+  /// Sublokasi langsung dari [lokasi]; label di sini hanya milik [lokasi]
+  /// sendiri, sublokasi dibuka lewat [onOpenSublokasi].
+  final List<MappingLokasi> sublokasi;
+  final void Function(MappingLokasi sub)? onOpenSublokasi;
+
+  const LabelDialog({
+    super.key,
+    required this.lokasi,
+    this.indukLabel,
+    this.sublokasi = const [],
+    this.onOpenSublokasi,
+  });
 
   @override
   State<LabelDialog> createState() => _LabelDialogState();
@@ -37,9 +51,52 @@ class _LabelDialogState extends State<LabelDialog> {
         child: Column(
           children: [
             _buildHeader(vm),
+            if (widget.sublokasi.isNotEmpty) _buildSublokasiStrip(),
             Expanded(child: _buildContent(vm)),
           ],
         ),
+      ),
+    );
+  }
+
+  // Daftar sublokasi: tap untuk membuka label sublokasi tsb.
+  Widget _buildSublokasiStrip() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: _primary.withValues(alpha: 0.05),
+        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Sublokasi (${widget.sublokasi.length}) — label di bawah hanya milik ${widget.lokasi.label}',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final sub in widget.sublokasi)
+                ActionChip(
+                  key: ValueKey('sublokasi-${sub.idLokasi}'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.subdirectory_arrow_right_rounded,
+                      size: 14, color: _primary),
+                  label: Text(
+                    '${sub.label} · ${sub.totalLabel}',
+                    style: const TextStyle(fontSize: 11, color: _primary),
+                  ),
+                  onPressed: widget.onOpenSublokasi == null
+                      ? null
+                      : () => widget.onOpenSublokasi!(sub),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -62,6 +119,11 @@ class _LabelDialogState extends State<LabelDialog> {
                     fontSize: 16,
                   ),
                 ),
+                if (widget.indukLabel != null)
+                  Text(
+                    'Sublokasi dari ${widget.indukLabel}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
                 if (widget.lokasi.jenisList.isNotEmpty) ...[
                   const SizedBox(height: 1),
                   Row(

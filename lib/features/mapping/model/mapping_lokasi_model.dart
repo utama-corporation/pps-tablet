@@ -54,12 +54,16 @@ class MappingLokasi {
   final String description;
   final bool enable;
 
-  /// Kode tampilan lokasi (MstLokasi.KodeLokasi), default "Blok-IdLokasi"
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi), default "Blok+IdLokasi"
   /// dan bisa diubah dari menu Mapping. Kosong pada backend lama.
   final String kodeLokasi;
 
   /// Teks lokasi di menu Mapping: KodeLokasi, atau Blok+IdLokasi bila kosong.
   final String label;
+
+  /// MstLokasi.IdLokasiInduk: IdLokasi induk di blok yang sama bila lokasi ini
+  /// sublokasi; null = lokasi biasa / induk.
+  final int? idLokasiInduk;
   final List<LokasiJenis> jenisList;
   final int totalLabel;
   final int totalQty;
@@ -72,6 +76,7 @@ class MappingLokasi {
     required this.enable,
     this.kodeLokasi = '',
     required this.label,
+    this.idLokasiInduk,
     this.jenisList = const [],
     this.totalLabel = 0,
     this.totalQty = 0,
@@ -107,6 +112,7 @@ class MappingLokasi {
       label: kode.isNotEmpty
           ? kode
           : '${(json['Blok'] ?? '').toString()}${rawId is num ? rawId.toInt() : int.tryParse(rawId?.toString() ?? '') ?? 0}',
+      idLokasiInduk: (json['IdLokasiInduk'] as num?)?.toInt(),
       jenisList: rawJenisList is List
           ? rawJenisList
               .map((e) => LokasiJenis.fromJson(e as Map<String, dynamic>))
@@ -117,6 +123,113 @@ class MappingLokasi {
       totalBerat: (json['TotalBerat'] as num?)?.toDouble() ?? 0,
     );
   }
+}
+
+/// Total label / qty / berat sebuah lokasi.
+class LokasiTotals {
+  final int totalLabel;
+  final int totalQty;
+  final double totalBerat;
+
+  const LokasiTotals(this.totalLabel, this.totalQty, this.totalBerat);
+}
+
+/// Sublokasi langsung per IdLokasi induk (urutan mengikuti [list]).
+Map<int, List<MappingLokasi>> sublokasiByInduk(List<MappingLokasi> list) {
+  final ids = list.map((l) => l.idLokasi).toSet();
+  final map = <int, List<MappingLokasi>>{};
+  for (final l in list) {
+    final induk = l.idLokasiInduk;
+    // Induk yang tidak ada di daftar (nonaktif/terhapus) → tampil sebagai lokasi biasa.
+    if (induk == null || induk == l.idLokasi || !ids.contains(induk)) continue;
+    map.putIfAbsent(induk, () => []).add(l);
+  }
+  return map;
+}
+
+/// Total tiap lokasi = isinya sendiri + seluruh sublokasi di bawahnya.
+Map<int, LokasiTotals> rollupLokasiTotals(List<MappingLokasi> list) {
+  final byId = {for (final l in list) l.idLokasi: l};
+  final children = sublokasiByInduk(list);
+  final result = <int, LokasiTotals>{};
+
+  LokasiTotals sum(int id, Set<int> path) {
+    final cached = result[id];
+    if (cached != null) return cached;
+    final self = byId[id]!;
+    var label = self.totalLabel;
+    var qty = self.totalQty;
+    var berat = self.totalBerat;
+    for (final c in children[id] ?? const <MappingLokasi>[]) {
+      if (!path.add(c.idLokasi)) continue; // jaga-jaga data berputar
+      final t = sum(c.idLokasi, path);
+      label += t.totalLabel;
+      qty += t.totalQty;
+      berat += t.totalBerat;
+    }
+    return result[id] = LokasiTotals(label, qty, berat);
+  }
+
+  for (final l in list) {
+    sum(l.idLokasi, {l.idLokasi});
+  }
+  return result;
+}
+
+/// Calon induk untuk [idLokasi] (null = lokasi baru). Satu tingkat saja:
+/// - sublokasi tidak bisa jadi induk,
+/// - lokasi yang punya sublokasi tidak bisa punya induk (hasil: kosong).
+List<MappingLokasi> indukCandidates(
+  List<MappingLokasi> lokasiBlok,
+  int? idLokasi,
+) {
+  if (idLokasi != null && jumlahSublokasi(lokasiBlok, idLokasi) > 0) {
+    return const [];
+  }
+  return lokasiBlok
+      .where((l) => l.idLokasi != idLokasi && l.idLokasiInduk == null)
+      .toList();
+}
+
+/// Jumlah sublokasi langsung milik [idLokasi].
+int jumlahSublokasi(List<MappingLokasi> lokasiBlok, int idLokasi) =>
+    lokasiBlok.where((l) => l.idLokasiInduk == idLokasi).length;
+
+/// Posisi asli lokasi di database, mis. "Blok PL1 · ID 12".
+String blokIdText(MappingLokasi l) => 'Blok ${l.blok} · ID ${l.idLokasi}';
+
+/// Saran kode sublokasi berikutnya: KODEINDUK+A, +B, ... tanpa strip, sama
+/// seperti kode lokasi yang sudah ada (mis. PL11 → PL11A, PL11B).
+String suggestSublokasiKode(MappingLokasi induk, List<MappingLokasi> list) {
+  final used = list.map((l) => l.label.toUpperCase()).toSet();
+  for (var i = 0; i < 26 * 27; i++) {
+    final suffix = i < 26
+        ? String.fromCharCode(65 + i)
+        : String.fromCharCode(64 + i ~/ 26) + String.fromCharCode(65 + i % 26);
+    final kode = '${induk.label}$suffix'.toUpperCase();
+    if (!used.contains(kode)) return kode;
+  }
+  return '';
+}
+
+/// Template kode lokasi yang bisa diambil user (tombol "Ambil") di form
+/// Tambah/Edit Lokasi:
+/// - punya induk → kode sublokasi berikutnya (KODEINDUK+A, +B, ...)
+/// - tanpa induk → kode default Blok+IdLokasi.
+/// [idLokasi] = lokasi yang sedang diisi; kodenya sendiri tidak dihitung terpakai.
+String kodeLokasiTemplate({
+  required String blok,
+  required int? idLokasi,
+  required MappingLokasi? induk,
+  required List<MappingLokasi> lokasiBlok,
+}) {
+  if (induk != null) {
+    return suggestSublokasiKode(
+      induk,
+      lokasiBlok.where((l) => l.idLokasi != idLokasi).toList(),
+    );
+  }
+  return idLokasi == null ? '' : '$blok$idLokasi';
 }
 
 class MasterKategori {

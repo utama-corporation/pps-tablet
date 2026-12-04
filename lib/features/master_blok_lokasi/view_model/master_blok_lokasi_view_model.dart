@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 
 import '../../../core/network/api_error.dart';
 import '../model/master_blok_lokasi_models.dart';
@@ -74,12 +75,27 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
     return List.unmodifiable(
       _lokasis.where(
         (l) =>
-            '${l.idLokasi} ${l.description}'.toLowerCase().contains(q),
+            '${l.idLokasi} ${l.kodeLokasi} ${l.description}'
+                .toLowerCase()
+                .contains(q),
       ),
     );
   }
 
   int get lokasiTotal => _lokasis.length;
+
+  /// Semua lokasi blok terpilih (tanpa filter cari) untuk pilihan induk &
+  /// template kode.
+  List<MappingLokasi> get lokasiBlok =>
+      _lokasis.map((l) => l.toMappingLokasi()).toList();
+
+  /// Kode induk bila [row] sublokasi.
+  String? indukLabelOf(LokasiRow row) => row.idLokasiInduk == null
+      ? null
+      : _lokasis
+            .where((l) => l.idLokasi == row.idLokasiInduk)
+            .firstOrNull
+            ?.label;
 
   List<LokasiJenisRow> get lokasiJenis => List.unmodifiable(_lokasiJenis);
 
@@ -221,6 +237,8 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
     LokasiRow? edit,
     required String description,
     required bool enable,
+    String kodeLokasi = '',
+    int? idLokasiInduk,
   }) async {
     final blok = selectedBlok;
     if (blok == null) {
@@ -231,6 +249,8 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
         blok: blok,
         description: description,
         enable: enable,
+        kodeLokasi: kodeLokasi,
+        idLokasiInduk: idLokasiInduk,
       );
     } else {
       await repository.updateLokasi(
@@ -238,6 +258,10 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
         idLokasi: edit.idLokasi,
         description: description,
         enable: enable,
+        kodeLokasi: kodeLokasi,
+        // Induk dikirim hanya bila berubah.
+        sendInduk: idLokasiInduk != edit.idLokasiInduk,
+        idLokasiInduk: idLokasiInduk,
       );
     }
     if (!_disposed) await loadLokasi();

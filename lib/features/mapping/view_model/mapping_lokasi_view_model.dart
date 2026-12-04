@@ -10,7 +10,39 @@ class MappingLokasiViewModel extends ChangeNotifier {
   MappingLokasiViewModel({required this.repository});
 
   List<MappingLokasi> lokasiList = [];
+  Map<int, List<MappingLokasi>> _subByInduk = const {};
+  Map<int, LokasiTotals> _totals = const {};
   bool isLoading = false;
+
+  /// Sublokasi langsung dari [idLokasi].
+  List<MappingLokasi> sublokasiOf(int idLokasi) =>
+      _subByInduk[idLokasi] ?? const [];
+
+  /// Total lokasi + seluruh sublokasinya.
+  LokasiTotals? totalsOf(int idLokasi) => _totals[idLokasi];
+
+  MappingLokasi? lokasiById(int? idLokasi) =>
+      lokasiList.where((l) => l.idLokasi == idLokasi).firstOrNull;
+
+  /// Lokasi untuk tampilan sel/kartu: total sudah termasuk sublokasinya.
+  MappingLokasi? rolledLokasi(int? idLokasi) {
+    final l = lokasiById(idLokasi);
+    final t = l == null ? null : _totals[l.idLokasi];
+    if (l == null || t == null) return l;
+    return MappingLokasi(
+      idLokasi: l.idLokasi,
+      blok: l.blok,
+      description: l.description,
+      enable: l.enable,
+      kodeLokasi: l.kodeLokasi,
+      label: l.label,
+      idLokasiInduk: l.idLokasiInduk,
+      jenisList: l.jenisList,
+      totalLabel: t.totalLabel,
+      totalQty: t.totalQty,
+      totalBerat: t.totalBerat,
+    );
+  }
   String error = '';
 
   // Layout data
@@ -26,10 +58,14 @@ class MappingLokasiViewModel extends ChangeNotifier {
 
     try {
       lokasiList = await repository.fetchLokasiByBlok(blok);
+      _subByInduk = sublokasiByInduk(lokasiList);
+      _totals = rollupLokasiTotals(lokasiList);
       await _loadLayout(blok);
     } catch (e) {
       error = e.toString();
       lokasiList = [];
+      _subByInduk = const {};
+      _totals = const {};
     } finally {
       isLoading = false;
       notifyListeners();

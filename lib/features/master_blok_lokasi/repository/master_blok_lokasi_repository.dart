@@ -9,8 +9,8 @@ import '../model/master_blok_lokasi_models.dart';
 ///   DELETE /blok/:blok                      hapus blok + lokasi + jenis (cascade)
 ///   GET    /lokasi?blok=
 ///   GET    /lokasi/next-id?blok=
-///   POST   /lokasi                          {blok, description, enable}
-///   PUT    /lokasi/:blok/:idLokasi          {description, enable}
+///   POST   /lokasi                          {blok, description, enable, kodeLokasi?, idLokasiInduk?}
+///   PUT    /lokasi/:blok/:idLokasi          {description, enable, kodeLokasi?, idLokasiInduk?}
 ///   DELETE /lokasi/:blok/:idLokasi          hapus lokasi + jenis (cascade)
 ///   GET    /jenis?idKategori=               opsi jenis dinamis per kategori
 ///   GET    /lokasi-jenis?blok=&idLokasi=
@@ -87,25 +87,43 @@ class MasterBlokLokasiRepository {
     return int.tryParse('$nextId') ?? 0;
   }
 
+  /// [kodeLokasi] kosong = kode default dari server.
   Future<LokasiRow?> createLokasi({
     required String blok,
     required String description,
     required bool enable,
+    String kodeLokasi = '',
+    int? idLokasiInduk,
   }) =>
       _lokasiWrite(api.postJson(
         '$path/lokasi',
-        body: {'blok': blok, 'description': description, 'enable': enable},
+        body: {
+          'blok': blok,
+          'description': description,
+          'enable': enable,
+          'kodeLokasi': kodeLokasi,
+          if (idLokasiInduk != null) 'idLokasiInduk': idLokasiInduk,
+        },
       ));
 
+  /// [sendInduk] false = induk tidak diubah; true + null = lepas dari induk.
   Future<LokasiRow?> updateLokasi({
     required String blok,
     required int idLokasi,
     required String description,
     required bool enable,
+    String? kodeLokasi,
+    bool sendInduk = false,
+    int? idLokasiInduk,
   }) =>
       _lokasiWrite(api.putJson(
         '$path/lokasi/$blok/$idLokasi',
-        body: {'description': description, 'enable': enable},
+        body: {
+          'description': description,
+          'enable': enable,
+          if (kodeLokasi != null) 'kodeLokasi': kodeLokasi,
+          if (sendInduk) 'idLokasiInduk': idLokasiInduk,
+        },
       ));
 
   Future<LokasiRow?> _lokasiWrite(Future<Map<String, dynamic>> future) async {

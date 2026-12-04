@@ -67,16 +67,19 @@ class MappingV2Lokasi {
     required this.totalQty,
     required this.totalBerat,
     this.kodeLokasi = '',
+    this.idLokasiInduk,
   });
 
   final int idLokasi;
   final String blok;
 
-  /// MstLokasi.KodeLokasi (default "Blok-IdLokasi", bisa diubah di Mapping).
+  /// MstLokasi.KodeLokasi (default "Blok+IdLokasi", bisa diubah di Mapping).
   final String kodeLokasi;
 
   /// Teks lokasi di Mapping: KodeLokasi, atau Blok+IdLokasi bila kosong.
   String get label => kodeLokasi.isNotEmpty ? kodeLokasi : '$blok$idLokasi';
+  /// MstLokasi.IdLokasiInduk: induk di blok yang sama bila ini sublokasi.
+  final int? idLokasiInduk;
   final String? description;
   final bool enable;
   final List<MappingV2Jenis> jenisList;
@@ -97,6 +100,9 @@ class MappingV2Lokasi {
       totalQty: _asDouble(json['TotalQty']),
       totalBerat: _asDouble(json['TotalBerat']),
       kodeLokasi: _asString(json['KodeLokasi']).trim(),
+      idLokasiInduk: json['IdLokasiInduk'] == null
+          ? null
+          : _asInt(json['IdLokasiInduk']),
     );
   }
 }

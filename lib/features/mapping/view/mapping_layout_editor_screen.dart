@@ -708,6 +708,7 @@ class _EditorViewState extends State<_EditorView> {
                           existingIds: vm.lokasiList
                               .map((l) => l.idLokasi)
                               .toSet(),
+                          lokasiBlok: vm.lokasiList,
                         ),
                       );
                       if (added ?? false) {
@@ -769,8 +770,16 @@ class _EditorViewState extends State<_EditorView> {
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
                     itemCount: available.length,
-                    itemBuilder: (_, i) =>
-                        _DraggableLokasi(lokasi: available[i]),
+                    itemBuilder: (_, i) => _DraggableLokasi(
+                      lokasi: available[i],
+                      indukLabel: vm.lokasiList
+                          .where(
+                            (l) => l.idLokasi == available[i].idLokasiInduk,
+                          )
+                          .firstOrNull
+                          ?.label,
+                      onEdit: () => _openEditLokasi(context, vm, available[i]),
+                    ),
                   ),
           ),
         ] else
@@ -880,6 +889,39 @@ class _EditorViewState extends State<_EditorView> {
     }
   }
 
+  /// Buka Edit Lokasi — dari menu sel layout atau dari daftar lokasi di
+  /// samping (sublokasi yang tidak digambar di layout tetap bisa diedit).
+  Future<void> _openEditLokasi(
+    BuildContext context,
+    MappingLayoutViewModel vm,
+    MappingLokasi lokasi,
+  ) async {
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (_) => EditLokasiDialog(
+        blok: widget.blok,
+        idLokasi: lokasi.idLokasi,
+        lokasiLabel: lokasi.label,
+        initialKodeLokasi: lokasi.kodeLokasi,
+        initialJenisList: lokasi.jenisList,
+        initialIdLokasiInduk: lokasi.idLokasiInduk,
+        lokasiBlok: vm.lokasiList,
+      ),
+    );
+    if (updated ?? false) {
+      await vm.refreshLokasi();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Data lokasi berhasil diperbarui'),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
   void _showCellOptions(
     BuildContext context,
     MappingLayoutViewModel vm,
@@ -904,27 +946,47 @@ class _EditorViewState extends State<_EditorView> {
               ListTile(
                 leading: const Icon(Icons.edit_rounded, color: _primary),
                 title: const Text('Edit Lokasi'),
-                onTap: () async {
+                onTap: () {
                   Navigator.pop(ctx);
                   final lokasi = vm.lokasiList
                       .where((l) => l.idLokasi == cell.idLokasi)
                       .firstOrNull;
-                  final updated = await showDialog<bool>(
+                  if (lokasi != null) _openEditLokasi(context, vm, lokasi);
+                },
+              ),
+              ListTile(
+                key: const ValueKey('cell-tambah-sublokasi'),
+                leading: const Icon(
+                  Icons.account_tree_rounded,
+                  color: _primary,
+                ),
+                title: const Text('Tambah Sublokasi'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final induk = vm.lokasiList
+                      .where((l) => l.idLokasi == cell.idLokasi)
+                      .firstOrNull;
+                  if (induk == null) return;
+                  final added = await showDialog<bool>(
                     context: context,
-                    builder: (_) => EditLokasiDialog(
+                    builder: (_) => AddLokasiDialog(
                       blok: widget.blok,
-                      idLokasi: cell.idLokasi ?? 0,
-                      lokasiLabel: cell.lokasiLabel ?? '',
-                      initialKodeLokasi: lokasi?.kodeLokasi ?? '',
-                      initialJenisList: lokasi?.jenisList ?? const [],
+                      namaWarehouse: widget.namaWarehouse,
+                      existingIds: vm.lokasiList
+                          .map((l) => l.idLokasi)
+                          .toSet(),
+                      lokasiBlok: vm.lokasiList,
+                      initialIdLokasiInduk: induk.idLokasi,
                     ),
                   );
-                  if (updated ?? false) {
+                  if (added ?? false) {
                     await vm.refreshLokasi();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Data lokasi berhasil diperbarui'),
+                        SnackBar(
+                          content: Text(
+                            'Sublokasi ${induk.label} berhasil ditambahkan',
+                          ),
                           backgroundColor: Colors.green,
                           behavior: SnackBarBehavior.floating,
                         ),
@@ -1508,11 +1570,25 @@ class _EditorViewState extends State<_EditorView> {
 class _DraggableLokasi extends StatelessWidget {
   final MappingLokasi lokasi;
 
-  const _DraggableLokasi({required this.lokasi});
+  /// Kode induk bila [lokasi] sublokasi.
+  final String? indukLabel;
+
+  /// Tap = Edit Lokasi (tahan lama tetap untuk drag ke layout).
+  final VoidCallback? onEdit;
+
+  const _DraggableLokasi({required this.lokasi, this.indukLabel, this.onEdit});
 
   @override
   Widget build(BuildContext context) {
-    final chip = _buildChip();
+    final chip = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: ValueKey('sidebar-edit-lokasi-${lokasi.idLokasi}'),
+        onTap: onEdit,
+        borderRadius: BorderRadius.circular(8),
+        child: _buildChip(),
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1567,19 +1643,34 @@ class _DraggableLokasi extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              lokasi.namaJenis.isNotEmpty ? lokasi.namaJenis : '-',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: lokasi.namaJenis.isNotEmpty
-                    ? Colors.grey.shade700
-                    : Colors.grey.shade400,
-              ),
-              overflow: TextOverflow.ellipsis,
-              maxLines: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  lokasi.namaJenis.isNotEmpty ? lokasi.namaJenis : '-',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: lokasi.namaJenis.isNotEmpty
+                        ? Colors.grey.shade700
+                        : Colors.grey.shade400,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                ),
+                Text(
+                  indukLabel == null
+                      ? blokIdText(lokasi)
+                      : '↳ $indukLabel · ${blokIdText(lokasi)}',
+                  style: TextStyle(fontSize: 9.5, color: Colors.grey.shade500),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
+          if (onEdit != null && !isDragging)
+            Icon(Icons.edit_rounded, size: 14, color: Colors.grey.shade400),
         ],
       ),
     );

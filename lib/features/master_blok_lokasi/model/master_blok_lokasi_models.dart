@@ -1,3 +1,5 @@
+import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
+
 class BlokRow {
   const BlokRow({
     required this.blok,
@@ -24,12 +26,34 @@ class LokasiRow {
     required this.blok,
     required this.description,
     required this.enable,
+    this.kodeLokasi = '',
+    this.idLokasiInduk,
   });
 
   final int idLokasi;
   final String blok;
   final String description;
   final bool enable;
+
+  /// MstLokasi.KodeLokasi (default Blok+IdLokasi dari server).
+  final String kodeLokasi;
+
+  /// IdLokasi induk di blok yang sama bila ini sublokasi.
+  final int? idLokasiInduk;
+
+  /// Teks tampilan: KodeLokasi, atau Blok+IdLokasi bila kosong.
+  String get label => kodeLokasi.isNotEmpty ? kodeLokasi : '$blok$idLokasi';
+
+  /// Bentuk yang dipakai komponen induk/kode bersama dari menu Mapping.
+  MappingLokasi toMappingLokasi() => MappingLokasi(
+        idLokasi: idLokasi,
+        blok: blok,
+        description: description,
+        enable: enable,
+        kodeLokasi: kodeLokasi,
+        label: label,
+        idLokasiInduk: idLokasiInduk,
+      );
 
   static int _toInt(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
 
@@ -38,6 +62,8 @@ class LokasiRow {
     blok: (j['Blok'] ?? '').toString(),
     description: (j['Description'] ?? '').toString(),
     enable: j['Enable'] == true || j['Enable'] == 1 || '${j['Enable']}' == '1',
+    kodeLokasi: (j['KodeLokasi'] ?? '').toString().trim(),
+    idLokasiInduk: j['IdLokasiInduk'] == null ? null : _toInt(j['IdLokasiInduk']),
   );
 }
 

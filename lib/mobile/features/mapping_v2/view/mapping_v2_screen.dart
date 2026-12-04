@@ -456,6 +456,14 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
                   child: _LocationMenuCard(
                     blok: blok,
                     location: location,
+                    indukLabel: location.idLokasiInduk == null
+                        ? null
+                        : viewModel.locations
+                              .where(
+                                (l) => l.idLokasi == location.idLokasiInduk,
+                              )
+                              .firstOrNull
+                              ?.label,
                     onTap: () {
                       _clearLocationSearch();
                       _clearLabelSearch();
@@ -593,10 +601,14 @@ class _LocationMenuCard extends StatelessWidget {
     required this.blok,
     required this.location,
     required this.onTap,
+    this.indukLabel,
   });
 
   final MappingV2Blok blok;
   final MappingV2Lokasi location;
+
+  /// Kode lokasi induk bila [location] sublokasi.
+  final String? indukLabel;
   final VoidCallback onTap;
 
   bool get _isPcsUom {
@@ -679,6 +691,16 @@ class _LocationMenuCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (indukLabel != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Sublokasi dari $indukLabel',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 6),
                         location.jenisList.isEmpty
                             ? Text(
