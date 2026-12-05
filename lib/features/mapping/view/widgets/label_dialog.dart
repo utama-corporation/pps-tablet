@@ -9,6 +9,7 @@ import 'package:pps_tablet/features/mapping/view_model/mapping_label_view_model.
 import 'package:pps_tablet/features/mapping/view_model/mapping_label_history_view_model.dart';
 import 'package:pps_tablet/features/mapping/view/widgets/label_chart.dart';
 import 'package:pps_tablet/features/mapping/view/widgets/label_history_dialog.dart';
+import 'package:pps_tablet/features/mapping/view/widgets/lokasi_induk_kode_fields.dart';
 
 const Color _primary = Color(0xFF0D47A1);
 
@@ -23,12 +24,16 @@ class LabelDialog extends StatefulWidget {
   final List<MappingLokasi> sublokasi;
   final void Function(MappingLokasi sub)? onOpenSublokasi;
 
+  /// Isi vs batas lokasi (sudah termasuk sublokasi); null = tanpa batasan.
+  final KapasitasInfo? kapasitas;
+
   const LabelDialog({
     super.key,
     required this.lokasi,
     this.indukLabel,
     this.sublokasi = const [],
     this.onOpenSublokasi,
+    this.kapasitas,
   });
 
   @override
@@ -87,8 +92,15 @@ class _LabelDialogState extends State<LabelDialog> {
                   avatar: const Icon(Icons.subdirectory_arrow_right_rounded,
                       size: 14, color: _primary),
                   label: Text(
-                    '${sub.label} · ${sub.totalLabel}',
-                    style: const TextStyle(fontSize: 11, color: _primary),
+                    kapasitasOf(sub) == null
+                        ? '${sub.label} · ${sub.totalLabel}'
+                        : '${sub.label} · ${kapasitasOf(sub)!.text}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: kapasitasOf(sub) == null
+                          ? _primary
+                          : kapasitasColor(kapasitasOf(sub)!),
+                    ),
                   ),
                   onPressed: widget.onOpenSublokasi == null
                       ? null
@@ -123,6 +135,28 @@ class _LabelDialogState extends State<LabelDialog> {
                   Text(
                     'Sublokasi dari ${widget.indukLabel}',
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                if (widget.kapasitas != null)
+                  Container(
+                    key: const ValueKey('label-dialog-kapasitas'),
+                    margin: const EdgeInsets.only(top: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kapasitasColor(widget.kapasitas!),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      'Kapasitas ${widget.kapasitas!.text}'
+                      '${widget.sublokasi.isEmpty ? '' : ' (termasuk sublokasi)'}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 if (widget.lokasi.jenisList.isNotEmpty) ...[
                   const SizedBox(height: 1),

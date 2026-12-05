@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 class LokasiJenis {
   final int idKategori;
   final int idJenis;
@@ -64,6 +66,10 @@ class MappingLokasi {
   /// MstLokasi.IdLokasiInduk: IdLokasi induk di blok yang sama bila lokasi ini
   /// sublokasi; null = lokasi biasa / induk.
   final int? idLokasiInduk;
+
+  /// Batas isi lokasi: satuan LABEL / PCS / KG; null = tanpa batasan.
+  final String? kapasitasSatuan;
+  final double? kapasitasMaks;
   final List<LokasiJenis> jenisList;
   final int totalLabel;
   final int totalQty;
@@ -77,6 +83,8 @@ class MappingLokasi {
     this.kodeLokasi = '',
     required this.label,
     this.idLokasiInduk,
+    this.kapasitasSatuan,
+    this.kapasitasMaks,
     this.jenisList = const [],
     this.totalLabel = 0,
     this.totalQty = 0,
@@ -113,6 +121,8 @@ class MappingLokasi {
           ? kode
           : '${(json['Blok'] ?? '').toString()}${rawId is num ? rawId.toInt() : int.tryParse(rawId?.toString() ?? '') ?? 0}',
       idLokasiInduk: (json['IdLokasiInduk'] as num?)?.toInt(),
+      kapasitasSatuan: _kapasitasSatuanOf(json['KapasitasSatuan']),
+      kapasitasMaks: (json['KapasitasMaks'] as num?)?.toDouble(),
       jenisList: rawJenisList is List
           ? rawJenisList
               .map((e) => LokasiJenis.fromJson(e as Map<String, dynamic>))
@@ -123,6 +133,58 @@ class MappingLokasi {
       totalBerat: (json['TotalBerat'] as num?)?.toDouble() ?? 0,
     );
   }
+}
+
+/// Satuan kapasitas yang dikenal backend; selain itu dianggap tanpa batasan.
+const kKapasitasSatuan = ['LABEL', 'PCS', 'KG'];
+
+String? _kapasitasSatuanOf(Object? raw) {
+  final s = (raw ?? '').toString().trim().toUpperCase();
+  return kKapasitasSatuan.contains(s) ? s : null;
+}
+
+/// Nama satuan untuk tampilan.
+String kapasitasSatuanText(String satuan) => switch (satuan) {
+      'LABEL' => 'label',
+      'PCS' => 'pcs',
+      'KG' => 'kg',
+      _ => satuan.toLowerCase(),
+    };
+
+/// Isi vs batas sebuah lokasi (total sudah termasuk sublokasi bila [l] hasil
+/// rollup). Null = lokasi tanpa batasan.
+class KapasitasInfo {
+  final String satuan;
+  final double terisi;
+  final double maks;
+
+  const KapasitasInfo(this.satuan, this.terisi, this.maks);
+
+  double get rasio => maks <= 0 ? 0 : terisi / maks;
+  bool get penuh => terisi >= maks;
+  bool get lebih => terisi > maks;
+  double get sisa => maks - terisi;
+
+  /// 0 = aman (< 80%), 1 = hampir penuh (80–99%), 2 = penuh / lebih.
+  int get level => rasio >= 1 ? 2 : (rasio >= 0.8 ? 1 : 0);
+
+  /// Mis. "18 / 20 label" atau "1.250,5 / 1.500 kg".
+  String get text =>
+      '${_fmtKapasitas(terisi)} / ${_fmtKapasitas(maks)} ${kapasitasSatuanText(satuan)}';
+}
+
+String _fmtKapasitas(double v) => NumberFormat('#,##0.#', 'id_ID').format(v);
+
+KapasitasInfo? kapasitasOf(MappingLokasi l) {
+  final satuan = l.kapasitasSatuan;
+  final maks = l.kapasitasMaks;
+  if (satuan == null || maks == null || maks <= 0) return null;
+  final terisi = switch (satuan) {
+    'LABEL' => l.totalLabel.toDouble(),
+    'PCS' => l.totalQty.toDouble(),
+    _ => l.totalBerat,
+  };
+  return KapasitasInfo(satuan, terisi, maks);
 }
 
 /// Total label / qty / berat sebuah lokasi.

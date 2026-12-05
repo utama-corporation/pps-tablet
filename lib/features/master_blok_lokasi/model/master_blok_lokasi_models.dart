@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 
 class BlokRow {
@@ -28,6 +29,8 @@ class LokasiRow {
     required this.enable,
     this.kodeLokasi = '',
     this.idLokasiInduk,
+    this.kapasitasSatuan,
+    this.kapasitasMaks,
   });
 
   final int idLokasi;
@@ -41,6 +44,16 @@ class LokasiRow {
   /// IdLokasi induk di blok yang sama bila ini sublokasi.
   final int? idLokasiInduk;
 
+  /// Batas isi lokasi (LABEL / PCS / KG); null = tanpa batasan.
+  final String? kapasitasSatuan;
+  final double? kapasitasMaks;
+
+  /// Mis. "Maks 20 label"; kosong bila tanpa batasan.
+  String get kapasitasText => kapasitasSatuan == null || kapasitasMaks == null
+      ? ''
+      : 'Maks ${NumberFormat('#,##0.#', 'id_ID').format(kapasitasMaks)} '
+          '${kapasitasSatuanText(kapasitasSatuan!)}';
+
   /// Teks tampilan: KodeLokasi, atau Blok+IdLokasi bila kosong.
   String get label => kodeLokasi.isNotEmpty ? kodeLokasi : '$blok$idLokasi';
 
@@ -53,6 +66,8 @@ class LokasiRow {
         kodeLokasi: kodeLokasi,
         label: label,
         idLokasiInduk: idLokasiInduk,
+        kapasitasSatuan: kapasitasSatuan,
+        kapasitasMaks: kapasitasMaks,
       );
 
   static int _toInt(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
@@ -64,6 +79,12 @@ class LokasiRow {
     enable: j['Enable'] == true || j['Enable'] == 1 || '${j['Enable']}' == '1',
     kodeLokasi: (j['KodeLokasi'] ?? '').toString().trim(),
     idLokasiInduk: j['IdLokasiInduk'] == null ? null : _toInt(j['IdLokasiInduk']),
+    kapasitasSatuan: kKapasitasSatuan.contains(
+      '${j['KapasitasSatuan'] ?? ''}'.trim().toUpperCase(),
+    )
+        ? '${j['KapasitasSatuan']}'.trim().toUpperCase()
+        : null,
+    kapasitasMaks: (j['KapasitasMaks'] as num?)?.toDouble(),
   );
 }
 

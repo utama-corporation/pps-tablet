@@ -441,6 +441,14 @@ class _EditorViewState extends State<_EditorView> {
                                               .firstOrNull
                                               ?.jenisList ??
                                           const [],
+                                      sublokasiCount: vm.grid[r][c].idLokasi ==
+                                              null
+                                          ? 0
+                                          : (vm.sublokasiMap[vm
+                                                        .grid[r][c]
+                                                        .idLokasi!]
+                                                    ?.length ??
+                                                0),
                                     ),
                                   ),
                             // Hover preview overlay
@@ -778,6 +786,8 @@ class _EditorViewState extends State<_EditorView> {
                           )
                           .firstOrNull
                           ?.label,
+                      sublokasi:
+                          vm.sublokasiMap[available[i].idLokasi] ?? const [],
                       onEdit: () => _openEditLokasi(context, vm, available[i]),
                     ),
                   ),
@@ -905,6 +915,8 @@ class _EditorViewState extends State<_EditorView> {
         initialKodeLokasi: lokasi.kodeLokasi,
         initialJenisList: lokasi.jenisList,
         initialIdLokasiInduk: lokasi.idLokasiInduk,
+        initialKapasitasSatuan: lokasi.kapasitasSatuan,
+        initialKapasitasMaks: lokasi.kapasitasMaks,
         lokasiBlok: vm.lokasiList,
       ),
     );
@@ -1576,7 +1588,15 @@ class _DraggableLokasi extends StatelessWidget {
   /// Tap = Edit Lokasi (tahan lama tetap untuk drag ke layout).
   final VoidCallback? onEdit;
 
-  const _DraggableLokasi({required this.lokasi, this.indukLabel, this.onEdit});
+  /// Sublokasi milik [lokasi]; ikut masuk peta bersama induknya.
+  final List<MappingLokasi> sublokasi;
+
+  const _DraggableLokasi({
+    required this.lokasi,
+    this.indukLabel,
+    this.onEdit,
+    this.sublokasi = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1666,6 +1686,19 @@ class _DraggableLokasi extends StatelessWidget {
                   style: TextStyle(fontSize: 9.5, color: Colors.grey.shade500),
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (sublokasi.isNotEmpty)
+                  Text(
+                    '+${sublokasi.length} sublokasi: '
+                    '${sublokasi.map((s) => s.label).join(', ')}',
+                    key: ValueKey('sidebar-sublokasi-${lokasi.idLokasi}'),
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: _primary,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
               ],
             ),
           ),
@@ -1685,11 +1718,15 @@ class _GridCell extends StatelessWidget {
   final double height;
   final List<LokasiJenis> jenisList;
 
+  /// Jumlah sublokasi yang ikut di dalam lokasi ini (badge "+N sub").
+  final int sublokasiCount;
+
   const _GridCell({
     required this.cell,
     required this.width,
     required this.height,
     this.jenisList = const [],
+    this.sublokasiCount = 0,
   });
 
   @override
@@ -1789,6 +1826,17 @@ class _GridCell extends StatelessWidget {
                     height: 1,
                   ),
                 ),
+                if (sublokasiCount > 0)
+                  Text(
+                    '+$sublokasiCount sub',
+                    key: ValueKey('cell-sublokasi-${cell.idLokasi}'),
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: _primary,
+                      height: 1.3,
+                    ),
+                  ),
                 const SizedBox(height: 4),
                 Divider(
                   height: 1,

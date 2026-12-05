@@ -40,6 +40,14 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
   final _kodeCtrl = TextEditingController();
   late int? _idInduk = widget.initialIdLokasiInduk;
 
+  // Kapasitas: null = tanpa batasan (default).
+  String? _kapSatuan;
+  final _kapCtrl = TextEditingController();
+  String? get _kapError => _kapCtrl.text.trim().isEmpty && _kapSatuan != null
+      ? null // belum diisi: tombol simpan saja yang nonaktif
+      : kapasitasError(_kapSatuan, _kapCtrl.text);
+  bool get _kapValid => kapasitasError(_kapSatuan, _kapCtrl.text) == null;
+
   MappingLokasi? get _induk =>
       widget.lokasiBlok.where((l) => l.idLokasi == _idInduk).firstOrNull;
   final _editorKey = GlobalKey<JenisPairListEditorState>();
@@ -55,12 +63,14 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
         ? 1
         : widget.existingIds.reduce((a, b) => a > b ? a : b) + 1;
     _idCtrl = TextEditingController(text: '$nextId');
+    _kapCtrl.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _idCtrl.dispose();
     _kodeCtrl.dispose();
+    _kapCtrl.dispose();
     super.dispose();
   }
 
@@ -81,6 +91,7 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
     return id != null &&
         id > 0 &&
         !_isDuplicate &&
+        _kapValid &&
         (_editorKey.currentState?.isValid ?? false);
   }
 
@@ -98,6 +109,10 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
         // Kosong = kode default Blok+IdLokasi (diisi server).
         'KodeLokasi': _kodeCtrl.text.trim(),
         if (_idInduk != null) 'IdLokasiInduk': _idInduk,
+        if (_kapSatuan != null) ...{
+          'KapasitasSatuan': _kapSatuan,
+          'KapasitasMaks': parseKapasitasMaks(_kapCtrl.text),
+        },
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -262,6 +277,13 @@ class _AddLokasiDialogState extends State<AddLokasiDialog> {
                   induk: _induk,
                   lokasiBlok: widget.lokasiBlok,
                 ),
+              ),
+              const SizedBox(height: 12),
+              KapasitasLokasiField(
+                satuan: _kapSatuan,
+                onSatuanChanged: (v) => setState(() => _kapSatuan = v),
+                maksController: _kapCtrl,
+                errorText: _kapError,
               ),
               const SizedBox(height: 12),
               JenisPairListEditor(

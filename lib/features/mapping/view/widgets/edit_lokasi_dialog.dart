@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 import 'package:pps_tablet/features/mapping/repository/mapping_repository.dart';
@@ -21,6 +22,10 @@ class EditLokasiDialog extends StatefulWidget {
   /// Semua lokasi di blok ini, untuk pilihan "Induk Lokasi".
   final List<MappingLokasi> lokasiBlok;
 
+  /// Kapasitas saat ini (null = tanpa batasan).
+  final String? initialKapasitasSatuan;
+  final double? initialKapasitasMaks;
+
   const EditLokasiDialog({
     super.key,
     required this.blok,
@@ -30,6 +35,8 @@ class EditLokasiDialog extends StatefulWidget {
     this.initialJenisList = const [],
     this.initialIdLokasiInduk,
     this.lokasiBlok = const [],
+    this.initialKapasitasSatuan,
+    this.initialKapasitasMaks,
   });
 
   @override
@@ -43,6 +50,21 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
   late final _kodeCtrl = TextEditingController(text: widget.initialKodeLokasi);
   late int? _idInduk = widget.initialIdLokasiInduk;
 
+  late String? _kapSatuan = widget.initialKapasitasSatuan;
+  late final _kapCtrl = TextEditingController(
+    text: widget.initialKapasitasMaks == null
+        ? ''
+        : NumberFormat('0.##', 'id_ID').format(widget.initialKapasitasMaks),
+  )..addListener(() => setState(() {}));
+  String? get _kapError => _kapCtrl.text.trim().isEmpty && _kapSatuan != null
+      ? null
+      : kapasitasError(_kapSatuan, _kapCtrl.text);
+  bool get _kapValid => kapasitasError(_kapSatuan, _kapCtrl.text) == null;
+  bool get _kapChanged =>
+      _kapSatuan != widget.initialKapasitasSatuan ||
+      (_kapSatuan != null &&
+          parseKapasitasMaks(_kapCtrl.text) != widget.initialKapasitasMaks);
+
   /// Calon induk (satu tingkat): lokasi lain di blok ini yang bukan sublokasi.
   late final List<MappingLokasi> _indukOptions =
       indukCandidates(widget.lokasiBlok, widget.idLokasi);
@@ -55,6 +77,7 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
   @override
   void dispose() {
     _kodeCtrl.dispose();
+    _kapCtrl.dispose();
     super.dispose();
   }
 
@@ -70,6 +93,12 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
         'KodeLokasi': _kodeCtrl.text.trim(),
         // Hanya dikirim bila diubah (induk lama yang nonaktif tidak ikut terhapus).
         if (_idInduk != widget.initialIdLokasiInduk) 'IdLokasiInduk': _idInduk,
+        // Hanya dikirim bila diubah; null = tanpa batasan.
+        if (_kapChanged) ...{
+          'KapasitasSatuan': _kapSatuan,
+          'KapasitasMaks':
+              _kapSatuan == null ? null : parseKapasitasMaks(_kapCtrl.text),
+        },
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -180,6 +209,13 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
                 ),
               ),
               const SizedBox(height: 12),
+              KapasitasLokasiField(
+                satuan: _kapSatuan,
+                onSatuanChanged: (v) => setState(() => _kapSatuan = v),
+                maksController: _kapCtrl,
+                errorText: _kapError,
+              ),
+              const SizedBox(height: 12),
               JenisPairListEditor(
                 key: _editorKey,
                 repository: _repo,
@@ -197,6 +233,7 @@ class _EditLokasiDialogState extends State<EditLokasiDialog> {
         ),
         FilledButton(
           onPressed: (!_saving &&
+                  _kapValid &&
                   (_editorKey.currentState?.isValid ?? false))
               ? _save
               : null,

@@ -89,8 +89,24 @@ class MappingLayoutViewModel extends ChangeNotifier {
       .map((c) => c.idLokasi!)
       .toSet();
 
-  List<MappingLokasi> get availableLokasi =>
-      lokasiList.where((l) => !assignedLokasiIds.contains(l.idLokasi)).toList();
+  /// Sublokasi per id induk (induk yang tidak ada di daftar diabaikan,
+  /// sublokasinya tampil sebagai lokasi biasa).
+  Map<int, List<MappingLokasi>> get sublokasiMap => sublokasiByInduk(lokasiList);
+
+  /// Lokasi yang bisa di-drag ke peta: belum ditempatkan dan bukan sublokasi.
+  /// Sublokasi ikut di dalam induknya (tidak punya kotak sendiri di peta).
+  List<MappingLokasi> get availableLokasi {
+    final assigned = assignedLokasiIds;
+    final subIds = {
+      for (final subs in sublokasiMap.values)
+        for (final s in subs) s.idLokasi,
+    };
+    return lokasiList
+        .where(
+          (l) => !assigned.contains(l.idLokasi) && !subIds.contains(l.idLokasi),
+        )
+        .toList();
+  }
 
   bool get hasChanges => _grid.expand((r) => r).any(
         (c) => c.type != CellType.empty && c.type != CellType.covered,

@@ -7,6 +7,7 @@ import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 import 'package:pps_tablet/features/mapping/repository/mapping_repository.dart';
 import 'package:pps_tablet/features/mapping/view/mapping_layout_editor_screen.dart';
 import 'package:pps_tablet/features/mapping/view/widgets/label_dialog.dart';
+import 'package:pps_tablet/features/mapping/view/widgets/lokasi_induk_kode_fields.dart';
 import 'package:pps_tablet/features/mapping/view_model/mapping_label_view_model.dart';
 import 'package:pps_tablet/features/mapping/view_model/mapping_lokasi_view_model.dart';
 
@@ -413,6 +414,12 @@ class _MappingLokasiView extends StatelessWidget {
             child: _buildJenisList(lokasi),
           ),
         ),
+        if (lokasi != null && kapasitasOf(lokasi) != null)
+          Padding(
+            key: ValueKey('cell-kapasitas-${lokasi.idLokasi}'),
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 3),
+            child: KapasitasBar(kapasitas: kapasitasOf(lokasi), compact: true),
+          ),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -712,11 +719,12 @@ class _MappingLokasiView extends StatelessWidget {
     final induk = vm.lokasiById(item.idLokasiInduk);
     final subCount = vm.sublokasiOf(item.idLokasi).length;
     final rolled = vm.rolledLokasi(item.idLokasi) ?? item;
+    final kapasitas = kapasitasOf(rolled);
     return GestureDetector(
       onTap: () => _showLabelDialog(context, vm, item),
       child: Container(
         width: 80,
-        height: 100,
+        height: kapasitas == null ? 100 : 122,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: Colors.white,
@@ -769,6 +777,10 @@ class _MappingLokasiView extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               _buildStockBadge(rolled),
+              if (kapasitas != null) ...[
+                const SizedBox(height: 4),
+                KapasitasBar(kapasitas: kapasitas, compact: true),
+              ],
             ],
           ),
         ),
@@ -791,6 +803,7 @@ class _MappingLokasiView extends StatelessWidget {
         value: vm,
         child: LabelDialog(
           lokasi: item,
+          kapasitas: kapasitasOf(lokasiVm.rolledLokasi(item.idLokasi) ?? item),
           indukLabel: lokasiVm.lokasiById(item.idLokasiInduk)?.label,
           sublokasi: lokasiVm.sublokasiOf(item.idLokasi),
           onOpenSublokasi: (sub) => _showLabelDialog(context, lokasiVm, sub),

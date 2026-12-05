@@ -903,6 +903,22 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
       ),
     ),
     AtlasTableColumn(
+      title: 'KAPASITAS',
+      width: 150,
+      cellBuilder: (_, row, r) => Text(
+        row.kapasitasText.isEmpty ? 'Tanpa batasan' : row.kapasitasText,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: row.kapasitasText.isEmpty
+              ? FontWeight.w400
+              : FontWeight.w600,
+          color: row.kapasitasText.isEmpty
+              ? const Color(0xFF94A3B8)
+              : const Color(0xFF172B4D),
+        ),
+      ),
+    ),
+    AtlasTableColumn(
       title: 'STATUS',
       width: 120,
       showDivider: false,

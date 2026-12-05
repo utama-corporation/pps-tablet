@@ -239,6 +239,8 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
     required bool enable,
     String kodeLokasi = '',
     int? idLokasiInduk,
+    String? kapasitasSatuan,
+    double? kapasitasMaks,
   }) async {
     final blok = selectedBlok;
     if (blok == null) {
@@ -251,6 +253,8 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
         enable: enable,
         kodeLokasi: kodeLokasi,
         idLokasiInduk: idLokasiInduk,
+        kapasitasSatuan: kapasitasSatuan,
+        kapasitasMaks: kapasitasMaks,
       );
     } else {
       await repository.updateLokasi(
@@ -262,6 +266,11 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
         // Induk dikirim hanya bila berubah.
         sendInduk: idLokasiInduk != edit.idLokasiInduk,
         idLokasiInduk: idLokasiInduk,
+        // Kapasitas dikirim hanya bila berubah.
+        sendKapasitas: kapasitasSatuan != edit.kapasitasSatuan ||
+            (kapasitasSatuan != null && kapasitasMaks != edit.kapasitasMaks),
+        kapasitasSatuan: kapasitasSatuan,
+        kapasitasMaks: kapasitasMaks,
       );
     }
     if (!_disposed) await loadLokasi();

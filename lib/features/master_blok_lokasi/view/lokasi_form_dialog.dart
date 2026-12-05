@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 import 'package:pps_tablet/features/mapping/view/widgets/lokasi_induk_kode_fields.dart';
@@ -21,6 +22,8 @@ class _LokasiFormDialogState extends State<LokasiFormDialog> {
   late final TextEditingController _description;
   late final TextEditingController _kode;
   late int? _idInduk;
+  late String? _kapSatuan;
+  late final TextEditingController _kapMaks;
   late bool _enable;
   int? _nextId;
   bool _submitting = false;
@@ -35,6 +38,12 @@ class _LokasiFormDialogState extends State<LokasiFormDialog> {
     _description = TextEditingController(text: edit?.description ?? '');
     _kode = TextEditingController(text: edit?.kodeLokasi ?? '');
     _idInduk = edit?.idLokasiInduk;
+    _kapSatuan = edit?.kapasitasSatuan;
+    _kapMaks = TextEditingController(
+      text: edit?.kapasitasMaks == null
+          ? ''
+          : NumberFormat('0.##', 'id_ID').format(edit!.kapasitasMaks),
+    )..addListener(() => setState(() {}));
     _enable = edit?.enable ?? true;
     if (edit == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -50,6 +59,7 @@ class _LokasiFormDialogState extends State<LokasiFormDialog> {
   void dispose() {
     _description.dispose();
     _kode.dispose();
+    _kapMaks.dispose();
     super.dispose();
   }
 
@@ -64,6 +74,11 @@ class _LokasiFormDialogState extends State<LokasiFormDialog> {
       setState(() => _error = 'Deskripsi lokasi maksimal 150 karakter.');
       return;
     }
+    final kapErr = kapasitasError(_kapSatuan, _kapMaks.text);
+    if (kapErr != null) {
+      setState(() => _error = 'Kapasitas: $kapErr.');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = '';
@@ -75,6 +90,9 @@ class _LokasiFormDialogState extends State<LokasiFormDialog> {
         enable: _enable,
         kodeLokasi: _kode.text.trim(),
         idLokasiInduk: _idInduk,
+        kapasitasSatuan: _kapSatuan,
+        kapasitasMaks:
+            _kapSatuan == null ? null : parseKapasitasMaks(_kapMaks.text),
       );
       if (mounted) Navigator.of(context).pop(description);
     } catch (e) {
@@ -122,6 +140,17 @@ class _LokasiFormDialogState extends State<LokasiFormDialog> {
           induk: lokasiBlok.where((l) => l.idLokasi == _idInduk).firstOrNull,
           lokasiBlok: lokasiBlok,
         ),
+      ),
+      const SizedBox(height: 12),
+      KapasitasLokasiField(
+        satuan: _kapSatuan,
+        onSatuanChanged: _submitting
+            ? (_) {}
+            : (v) => setState(() => _kapSatuan = v),
+        maksController: _kapMaks,
+        errorText: _kapMaks.text.trim().isEmpty
+            ? null
+            : kapasitasError(_kapSatuan, _kapMaks.text),
       ),
     ];
   }

@@ -37,6 +37,8 @@ class MappingLokasiViewModel extends ChangeNotifier {
       kodeLokasi: l.kodeLokasi,
       label: l.label,
       idLokasiInduk: l.idLokasiInduk,
+      kapasitasSatuan: l.kapasitasSatuan,
+      kapasitasMaks: l.kapasitasMaks,
       jenisList: l.jenisList,
       totalLabel: t.totalLabel,
       totalQty: t.totalQty,

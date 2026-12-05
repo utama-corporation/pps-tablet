@@ -9,8 +9,8 @@ import '../model/master_blok_lokasi_models.dart';
 ///   DELETE /blok/:blok                      hapus blok + lokasi + jenis (cascade)
 ///   GET    /lokasi?blok=
 ///   GET    /lokasi/next-id?blok=
-///   POST   /lokasi                          {blok, description, enable, kodeLokasi?, idLokasiInduk?}
-///   PUT    /lokasi/:blok/:idLokasi          {description, enable, kodeLokasi?, idLokasiInduk?}
+///   POST   /lokasi                          {blok, description, enable, kodeLokasi?, idLokasiInduk?, kapasitasSatuan?, kapasitasMaks?}
+///   PUT    /lokasi/:blok/:idLokasi          {description, enable, kodeLokasi?, idLokasiInduk?, kapasitasSatuan?, kapasitasMaks?}
 ///   DELETE /lokasi/:blok/:idLokasi          hapus lokasi + jenis (cascade)
 ///   GET    /jenis?idKategori=               opsi jenis dinamis per kategori
 ///   GET    /lokasi-jenis?blok=&idLokasi=
@@ -94,6 +94,8 @@ class MasterBlokLokasiRepository {
     required bool enable,
     String kodeLokasi = '',
     int? idLokasiInduk,
+    String? kapasitasSatuan,
+    double? kapasitasMaks,
   }) =>
       _lokasiWrite(api.postJson(
         '$path/lokasi',
@@ -103,9 +105,15 @@ class MasterBlokLokasiRepository {
           'enable': enable,
           'kodeLokasi': kodeLokasi,
           if (idLokasiInduk != null) 'idLokasiInduk': idLokasiInduk,
+          if (kapasitasSatuan != null) ...{
+            'kapasitasSatuan': kapasitasSatuan,
+            'kapasitasMaks': kapasitasMaks,
+          },
         },
       ));
 
+  /// [sendKapasitas] false = kapasitas tidak diubah; true + satuan null =
+  /// tanpa batasan.
   /// [sendInduk] false = induk tidak diubah; true + null = lepas dari induk.
   Future<LokasiRow?> updateLokasi({
     required String blok,
@@ -115,6 +123,9 @@ class MasterBlokLokasiRepository {
     String? kodeLokasi,
     bool sendInduk = false,
     int? idLokasiInduk,
+    bool sendKapasitas = false,
+    String? kapasitasSatuan,
+    double? kapasitasMaks,
   }) =>
       _lokasiWrite(api.putJson(
         '$path/lokasi/$blok/$idLokasi',
@@ -123,6 +134,10 @@ class MasterBlokLokasiRepository {
           'enable': enable,
           if (kodeLokasi != null) 'kodeLokasi': kodeLokasi,
           if (sendInduk) 'idLokasiInduk': idLokasiInduk,
+          if (sendKapasitas) ...{
+            'kapasitasSatuan': kapasitasSatuan,
+            'kapasitasMaks': kapasitasSatuan == null ? null : kapasitasMaks,
+          },
         },
       ));
 
