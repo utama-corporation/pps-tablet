@@ -24,7 +24,7 @@ void main() {
       final items = PpsMenuCatalog.items.toList();
       expect(items.length, 68);
       expect(items.map((e) => e.id).toSet().length, 68);
-      expect(items.where((e) => e.isAvailable).length, 65);
+      expect(items.where((e) => e.isAvailable).length, 66);
       expect(
         items.where((e) => !e.isAvailable).every((e) => e.comingSoon),
         isTrue,
@@ -74,6 +74,7 @@ void main() {
         }).map((e) => e.title),
         [
           'My Work',
+          'Scheduler',
           'Dashboards',
           'Audit Timeline',
           'KPI & Ratio',
@@ -86,7 +87,7 @@ void main() {
   );
   test('mixer and warehouse access remain isolated', () {
     expect(visible({'produksi_mixer:read'}).map((e) => e.title), [
-      'My Work', 'Dashboards',
+      'My Work', 'Scheduler', 'Dashboards',
       'KPI & Ratio',
       'Manual',
       'Proses Mixer',
@@ -157,8 +158,28 @@ void main() {
     },
   );
   test('global super-admin wildcard follows backend semantics', () {
-    expect(visible({'*'}).length, 65);
+    expect(visible({'*'}).length, 66);
     expect(PermissionRules.allows({'*'}, 'label_broker:read'), isTrue);
+  });
+  test('Scheduler route accepts readers and planners for all supported areas', () {
+    const route = '/shell/scheduler';
+    expect(PpsMenuCatalog.canOpenRoute(route, (_) => false), isFalse);
+    for (final permission in [
+      'produksi_washing:read',
+      'scheduler_washing:manage',
+      'produksi_broker:read',
+      'scheduler_broker:manage',
+      'produksi_mixer:read',
+      'scheduler_mixer:manage',
+      'injectproduksi:read',
+      'scheduler_inject:manage',
+    ]) {
+      expect(
+        PpsMenuCatalog.canOpenRoute(route, (p) => p == permission),
+        isTrue,
+        reason: permission,
+      );
+    }
   });
   test('workspace & analytics follows the requested order', () {
     final workspace = PpsMenuCatalog.sections.first;
@@ -173,7 +194,6 @@ void main() {
     ]);
     final soon = PpsMenuCatalog.items.where((e) => e.comingSoon);
     expect(soon.map((e) => e.title).toList(), [
-      'Scheduler',
       'Approval Queue',
       'NCR & Corrective Action',
     ]);

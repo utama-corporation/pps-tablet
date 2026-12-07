@@ -15,6 +15,7 @@ import 'package:pps_tablet/features/bj_jual/view/bj_jual_screen.dart';
 import 'package:pps_tablet/features/bongkar_susun_v2/view/bs_v2_list_screen.dart';
 import 'package:pps_tablet/features/favorit/view/favorit_screen.dart';
 import 'package:pps_tablet/features/kpi/view/kpi_screen.dart';
+import 'package:pps_tablet/features/washing_scheduler/view/washing_scheduler_screen.dart';
 import 'package:pps_tablet/features/manual/manual_screen.dart';
 import 'package:pps_tablet/features/my_work/view/my_work_screen.dart';
 import 'package:pps_tablet/features/favorit/view_model/favorit_view_model.dart';
@@ -635,6 +636,8 @@ class _AppShellState extends State<AppShell> {
         return const HomeScreen();
       case '/shell/my-work':
         return const MyWorkScreen();
+      case '/shell/scheduler':
+        return const ProductionSchedulerScreen();
       case '/shell/kpi':
         return const KpiScreen();
       case '/shell/manual':
