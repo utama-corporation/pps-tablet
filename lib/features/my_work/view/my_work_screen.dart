@@ -158,17 +158,38 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final q in summary.queues)
-              _QueueTile(
-                queue: q,
-                selected: q.key == _vm.selectedKey,
-                onTap: () => _vm.selectQueue(q.key),
-              ),
-          ],
+        LayoutBuilder(
+          builder: (_, c) {
+            final queues = summary.queues;
+            final cols = myWorkQueueColumns(c.maxWidth, queues.length);
+            const gap = 12.0;
+            return Column(
+              children: [
+                for (var start = 0; start < queues.length; start += cols) ...[
+                  if (start > 0) const SizedBox(height: gap),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = start; i < start + cols; i++) ...[
+                          if (i > start) const SizedBox(width: gap),
+                          Expanded(
+                            child: i < queues.length
+                                ? _QueueTile(
+                                    queue: queues[i],
+                                    selected: queues[i].key == _vm.selectedKey,
+                                    onTap: () => _vm.selectQueue(queues[i].key),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
         const SizedBox(height: 10),
         Text(
@@ -345,11 +366,39 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
 
 // ---------------- widget kecil ----------------
 
+/// Kolom kartu antrian: sejajar satu baris di layar lebar (sampai 5 bila
+/// muat), 4 di layar sedang, 2 × 2 di layar sempit; antrian yang lebih
+/// sedikit melebar mengisi baris.
+int myWorkQueueColumns(double width, int count) {
+  final max = width >= 900 ? 5 : (width >= 720 ? 4 : 2);
+  return count.clamp(1, max);
+}
+
+/// Judul singkat satu baris (judul lengkap dari server di tooltip).
+String myWorkQueueShortLabel(MyWorkQueue q) => switch (q.key) {
+  'produksi_pending' => 'Produksi tertunda',
+  'label_unprinted' => 'Label belum cetak',
+  'stock_opname' => 'Stock opname',
+  'spk_open' => 'SPK open',
+  'retur_diganti' => 'Retur diganti',
+  _ => q.label,
+};
+
+String _queueHint(String key) => switch (key) {
+  'produksi_pending' => 'Shift lewat, belum selesai',
+  'label_unprinted' => 'Buatan saya, 30 hari',
+  'stock_opname' => 'Sesi belum ditutup',
+  'spk_open' => 'Status masih OPEN',
+  'retur_diganti' => 'Belum selesai dipickup',
+  _ => '',
+};
+
 IconData _queueIcon(String key) => switch (key) {
   'produksi_pending' => Icons.pending_actions_outlined,
   'label_unprinted' => Icons.print_outlined,
   'stock_opname' => Icons.fact_check_outlined,
   'spk_open' => Icons.assignment_outlined,
+  'retur_diganti' => Icons.assignment_return_outlined,
   _ => Icons.checklist_rounded,
 };
 
@@ -386,17 +435,18 @@ class _QueueTile extends StatelessWidget {
         : busy
         ? const Color(0xFFB45309)
         : const Color(0xFF64748B);
-    return SizedBox(
-      width: 240,
-      child: Material(
-        color: selected ? const Color(0xFFEFF6FF) : Colors.white,
+    final hint = failed ? queue.error : _queueHint(queue.key);
+    return Material(
+      color: selected ? const Color(0xFFEFF6FF) : Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: ValueKey('my-work-queue-${queue.key}'),
         borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          key: ValueKey('my-work-queue-${queue.key}'),
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
+        onTap: onTap,
+        child: Tooltip(
+          message: queue.label,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
@@ -404,40 +454,49 @@ class _QueueTile extends StatelessWidget {
                 width: selected ? 1.5 : 1,
               ),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(_queueIcon(queue.key), size: 20, color: accent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    queue.label,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Tooltip(
-                  message: failed ? queue.error : '',
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      failed ? '!' : '$count',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
+                Row(
+                  children: [
+                    Icon(_queueIcon(queue.key), size: 18, color: accent),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        myWorkQueueShortLabel(queue),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  failed ? '!' : '$count',
+                  key: ValueKey('my-work-count-${queue.key}'),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                    height: 1.1,
                   ),
                 ),
+                if (hint.isNotEmpty)
+                  Text(
+                    hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: failed
+                          ? const Color(0xFFB91C1C)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
               ],
             ),
           ),

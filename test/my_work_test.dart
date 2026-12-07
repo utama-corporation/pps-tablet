@@ -151,6 +151,28 @@ void main() {
       expect(find.text('Salin nomor'), findsOneWidget);
     });
 
+    testWidgets('kartu antrian sejajar satu baris dengan judul singkat', (tester) async {
+      await pump(tester, FakeMyWorkRepository());
+      final ys = [
+        for (final k in ['produksi_pending', 'label_unprinted', 'stock_opname', 'spk_open'])
+          if (find.byKey(ValueKey('my-work-queue-$k')).evaluate().isNotEmpty)
+            tester.getTopLeft(find.byKey(ValueKey('my-work-queue-$k'))).dy,
+      ];
+      expect(ys.length, greaterThan(1));
+      expect(ys.toSet().length, 1); // satu baris
+      expect(find.text('Produksi tertunda'), findsOneWidget);
+      expect(find.byKey(const ValueKey('my-work-count-produksi_pending')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('jumlah kolom antrian mengikuti lebar layar', () {
+      expect(myWorkQueueColumns(1200, 4), 4);
+      expect(myWorkQueueColumns(1200, 5), 5);
+      expect(myWorkQueueColumns(800, 5), 4);
+      expect(myWorkQueueColumns(500, 4), 2);
+      expect(myWorkQueueColumns(1200, 2), 2);
+    });
+
     testWidgets('empty queue shows empty state', (tester) async {
       await pump(tester, FakeMyWorkRepository());
       await tester.tap(find.byKey(const ValueKey('my-work-queue-stock_opname')));
