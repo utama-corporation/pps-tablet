@@ -38,21 +38,41 @@ bool _hasAisleInRange(
   return false;
 }
 
+/// Kotak induk lebih kecil dari ini (sekitar 2×2 slot) memakai tampilan
+/// ringkas: judul kecil + chip kode sublokasi.
+const double kIndukMinWidth = 120;
+const double kIndukMinHeight = 100;
+
+/// Jumlah kolom / baris kotak sublokasi yang muat di area isi kotak induk.
+/// [mini] = kotak kecil (mis. 1×1): chip kode saja.
+int sublokasiGridColumns(double width, {bool mini = false}) =>
+    mini
+        ? ((width + 2) / 30).floor().clamp(1, 12)
+        : ((width + 4) / 62).floor().clamp(1, 12);
+int sublokasiGridRows(double height, {bool mini = false}) =>
+    mini
+        ? ((height + 2) / 16).floor().clamp(1, 12)
+        : ((height + 4) / 34).floor().clamp(1, 12);
+
 class MappingLokasiScreen extends StatelessWidget {
   final String blok;
   final String namaWarehouse;
+
+  /// Untuk tes; default repository API.
+  final MappingRepository? repository;
 
   const MappingLokasiScreen({
     super.key,
     required this.blok,
     required this.namaWarehouse,
+    this.repository,
   });
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => MappingLokasiViewModel(
-        repository: MappingRepository(api: ApiClient()),
+        repository: repository ?? MappingRepository(api: ApiClient()),
       )..loadLokasiByBlok(blok),
       child: _MappingLokasiView(blok: blok, namaWarehouse: namaWarehouse),
     );
@@ -376,14 +396,275 @@ class _MappingLokasiView extends StatelessWidget {
     );
   }
 
-  // Struktur: ID besar → divider → jenis (tengah) → footer bar ikon ringkasan.
+  // Lokasi induk yang kotaknya cukup besar: kode induk jadi judul, sublokasi
+  // berjejer di bawahnya. Kotak kecil tetap memakai tampilan biasa.
   Widget _buildLokasiCellContent(MappingLokasiViewModel vm, GridCell cell) {
+    final subs = cell.idLokasi == null
+        ? const <MappingLokasi>[]
+        : vm.sublokasiOf(cell.idLokasi!);
+    if (subs.isEmpty) return _buildBiasaCellContent(vm, cell);
+    return LayoutBuilder(
+      builder: (ctx, c) => _buildIndukCellContent(
+        ctx,
+        vm,
+        cell,
+        subs,
+        mini: c.maxWidth < kIndukMinWidth || c.maxHeight < kIndukMinHeight,
+      ),
+    );
+  }
+
+  Widget _buildIndukCellContent(
+    BuildContext context,
+    MappingLokasiViewModel vm,
+    GridCell cell,
+    List<MappingLokasi> subs, {
+    bool mini = false,
+  }) {
+    final rolled = vm.rolledLokasi(cell.idLokasi);
+    final own = vm.lokasiById(cell.idLokasi);
+    final kapasitas = rolled == null ? null : kapasitasOf(rolled);
+    // Label yang tersimpan langsung di induk tampil sebagai kotak "umum".
+    final tiles = <MappingLokasi>[
+      if (own != null && own.totalLabel > 0) own,
+      ...subs,
+    ];
+
+    return Column(
+      key: ValueKey('induk-cell-${cell.idLokasi}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: mini
+              ? const EdgeInsets.fromLTRB(4, 2, 4, 2)
+              : const EdgeInsets.fromLTRB(6, 4, 6, 4),
+          color: kapasitas != null && mini
+              ? kapasitasColor(kapasitas).withValues(alpha: 0.18)
+              : _primary.withValues(alpha: 0.08),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  cell.lokasiLabel ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: mini ? 11.5 : 14,
+                    fontWeight: FontWeight.w800,
+                    color: _primary,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              if (mini)
+                const Spacer()
+              else
+              Expanded(
+                child: Text(
+                  '· ${subs.length} sub',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                mini
+                    ? '${rolled?.totalLabel ?? 0}'
+                    : '${rolled?.totalLabel ?? 0} label',
+                key: ValueKey('induk-total-${cell.idLokasi}'),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: mini ? 9.5 : 10,
+                  fontWeight: FontWeight.w700,
+                  color: _primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (kapasitas != null && !mini)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 3, 6, 0),
+            child: KapasitasBar(kapasitas: kapasitas, compact: true),
+          ),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.all(mini ? 2 : 4),
+            child: LayoutBuilder(
+              builder: (_, c) => _buildSublokasiTiles(
+                context,
+                vm,
+                cell,
+                tiles,
+                c,
+                mini: mini,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSublokasiTiles(
+    BuildContext context,
+    MappingLokasiViewModel vm,
+    GridCell cell,
+    List<MappingLokasi> tiles,
+    BoxConstraints c, {
+    bool mini = false,
+  }) {
+    final gap = mini ? 2.0 : 4.0;
+    final cols = sublokasiGridColumns(c.maxWidth, mini: mini);
+    final rows = sublokasiGridRows(c.maxHeight, mini: mini);
+    final slots = cols * rows;
+    // Tidak muat semua → kotak terakhir jadi "+N lainnya" (buka dialog induk).
+    final overflow = tiles.length > slots;
+    final shown = overflow ? tiles.take(slots - 1).toList() : tiles;
+    final tileW = (c.maxWidth - gap * (cols - 1)) / cols;
+    final tileH = ((c.maxHeight - gap * (rows - 1)) / rows)
+        .clamp(0.0, mini ? 22.0 : 64.0);
+
+    Widget box({required Widget child, Key? key, VoidCallback? onTap}) =>
+        GestureDetector(
+          key: key,
+          onTap: onTap,
+          child: Container(
+            width: tileW,
+            height: tileH,
+            padding: mini
+                ? const EdgeInsets.symmetric(horizontal: 2)
+                : const EdgeInsets.fromLTRB(4, 2, 4, 2),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: Colors.grey.shade300, width: 0.8),
+            ),
+            child: child,
+          ),
+        );
+
+    return Wrap(
+      spacing: gap,
+      runSpacing: gap,
+      children: [
+        for (final t in shown)
+          box(
+            key: ValueKey('sub-tile-${t.idLokasi}'),
+            onTap: () => _showLabelDialog(context, vm, t),
+            child: mini
+                ? _miniTileContent(t, isInduk: t.idLokasi == cell.idLokasi)
+                : _sublokasiTileContent(
+                    t,
+                    isInduk: t.idLokasi == cell.idLokasi,
+                    tall: tileH >= 40,
+                  ),
+          ),
+        if (overflow)
+          box(
+            key: ValueKey('sub-tile-more-${cell.idLokasi}'),
+            onTap: () {
+              final induk = vm.lokasiById(cell.idLokasi);
+              if (induk != null) _showLabelDialog(context, vm, induk);
+            },
+            child: Center(
+              child: Text(
+                mini
+                    ? '+${tiles.length - shown.length}'
+                    : '+${tiles.length - shown.length}\nlainnya',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: mini ? 9 : 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: _primary,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // Kotak kecil: cukup kode sublokasi, warna teks = status kapasitasnya.
+  Widget _miniTileContent(MappingLokasi t, {required bool isInduk}) {
+    final kapasitas = isInduk ? null : kapasitasOf(t);
+    return Center(
+      child: Text(
+        isInduk ? 'umum' : t.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          color: kapasitas == null ? _primary : kapasitasColor(kapasitas),
+        ),
+      ),
+    );
+  }
+
+  Widget _sublokasiTileContent(
+    MappingLokasi t, {
+    required bool isInduk,
+    required bool tall,
+  }) {
+    // Kotak "umum" = label milik induk sendiri; kapasitas induk ada di judul.
+    final kapasitas = isInduk ? null : kapasitasOf(t);
+    final color = kapasitas == null ? null : kapasitasColor(kapasitas);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          isInduk ? '${t.label} (umum)' : t.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            color: _primary,
+            height: 1.1,
+          ),
+        ),
+        Text(
+          kapasitas == null ? '${t.totalLabel} label' : kapasitas.text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 9,
+            fontWeight: kapasitas == null ? FontWeight.w500 : FontWeight.w700,
+            color: color ?? Colors.grey.shade700,
+            height: 1.2,
+          ),
+        ),
+        if (kapasitas != null && tall) ...[
+          const SizedBox(height: 2),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: kapasitas.rasio.clamp(0, 1).toDouble(),
+              minHeight: 3,
+              backgroundColor: color!.withValues(alpha: 0.15),
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Struktur: ID besar → divider → jenis (tengah) → footer bar ikon ringkasan.
+  Widget _buildBiasaCellContent(MappingLokasiViewModel vm, GridCell cell) {
     // Total sudah termasuk sublokasi (bila ada).
     final lokasi = vm.rolledLokasi(cell.idLokasi);
     final subCount = cell.idLokasi == null
         ? 0
         : vm.sublokasiOf(cell.idLokasi!).length;
     final hasLabel = (lokasi?.totalLabel ?? 0) > 0;
+    final footerKapasitas =
+        lokasi != null && cell.rowSpan <= 1 ? kapasitasOf(lokasi) : null;
 
     return Column(
       children: [
@@ -414,7 +695,7 @@ class _MappingLokasiView extends StatelessWidget {
             child: _buildJenisList(lokasi),
           ),
         ),
-        if (lokasi != null && kapasitasOf(lokasi) != null)
+        if (lokasi != null && kapasitasOf(lokasi) != null && cell.rowSpan > 1)
           Padding(
             key: ValueKey('cell-kapasitas-${lokasi.idLokasi}'),
             padding: const EdgeInsets.fromLTRB(6, 0, 6, 3),
@@ -424,10 +705,20 @@ class _MappingLokasiView extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 3),
           decoration: BoxDecoration(
-            color: hasLabel
+            // Kotak 1 slot tanpa ruang bar kapasitas: footer diberi warna
+            // kapasitas (hijau / kuning / merah).
+            color: footerKapasitas != null
+                ? kapasitasColor(footerKapasitas).withValues(alpha: 0.18)
+                : hasLabel
                 ? _primary.withValues(alpha: 0.06)
                 : Colors.grey.withValues(alpha: 0.06),
-            border: Border(top: BorderSide(color: Colors.grey.shade200)),
+            border: Border(
+              top: BorderSide(
+                color: footerKapasitas != null
+                    ? kapasitasColor(footerKapasitas)
+                    : Colors.grey.shade200,
+              ),
+            ),
           ),
           child: _buildFooterIcons(lokasi, subCount: subCount),
         ),
