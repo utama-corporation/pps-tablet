@@ -21,6 +21,7 @@ class BahanBakuPalletPopover extends StatefulWidget {
   final BahanBakuPallet pallet;
   final VoidCallback onClose;
   final VoidCallback onInputQc;
+  final VoidCallback onAuditHistory;
   final VoidCallback? onAfterPrint;
 
   const BahanBakuPalletPopover({
@@ -28,6 +29,7 @@ class BahanBakuPalletPopover extends StatefulWidget {
     required this.pallet,
     required this.onClose,
     required this.onInputQc,
+    required this.onAuditHistory,
     this.onAfterPrint,
   });
 
@@ -183,6 +185,15 @@ class _BahanBakuPalletPopoverState extends State<BahanBakuPalletPopover> {
                 enabled: canQC,
                 tooltipWhenDisabled: 'Tidak punya izin input QC',
                 onTap: () => _runAndClose(widget.onInputQc),
+              ),
+              divider,
+              LabelPopoverMenuTile(
+                icon: Icons.history_rounded,
+                label: 'Riwayat',
+                enabled: perm.can('label_bahanbaku:read'),
+                tooltipWhenDisabled:
+                    'Tidak punya izin membaca label Bahan Baku',
+                onTap: () => _runAndClose(widget.onAuditHistory),
               ),
               divider,
               LabelPopoverMenuTile(

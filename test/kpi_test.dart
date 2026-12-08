@@ -20,11 +20,30 @@ class FakeKpiRepository extends KpiRepository {
         'input': 71992.75,
         'output': 66597,
         'metrics': [
-          {'key': 'rendemen', 'label': 'Rendemen', 'value': 92.51, 'unit': '%', 'good': 'high'},
-          {'key': 'waste', 'label': 'Waste', 'value': 7.94, 'unit': '%', 'good': 'low'},
+          {
+            'key': 'rendemen',
+            'label': 'Rendemen',
+            'value': 92.51,
+            'unit': '%',
+            'good': 'high',
+          },
+          {
+            'key': 'waste',
+            'label': 'Waste',
+            'value': 7.94,
+            'unit': '%',
+            'good': 'low',
+          },
         ],
         'rows': [
-          {'mesin': 'MESIN WASHING 3', 'input': 56686.84, 'output': 51911, 'rendemen': 91.58, 'waste': 8.99, 'dokumen': null},
+          {
+            'mesin': 'MESIN WASHING 3',
+            'input': 56686.84,
+            'output': 51911,
+            'rendemen': 91.58,
+            'waste': 8.99,
+            'dokumen': null,
+          },
         ],
       },
       {
@@ -34,13 +53,31 @@ class FakeKpiRepository extends KpiRepository {
         'input': null,
         'output': 351041,
         'metrics': [
-          {'key': 'reject_per_1000', 'label': 'Reject per 1.000 pcs', 'value': 18.09, 'unit': 'kg', 'good': 'low'},
+          {
+            'key': 'reject_per_1000',
+            'label': 'Reject per 1.000 pcs',
+            'value': 18.09,
+            'unit': 'kg',
+            'good': 'low',
+          },
         ],
         'rows': [
-          {'mesin': 'MESIN INJECT 19', 'pcs': 4599, 'reject': 1978.79, 'rejectPer1000': 430.27, 'dokumen': 43},
+          {
+            'mesin': 'MESIN INJECT 19',
+            'pcs': 4599,
+            'reject': 1978.79,
+            'rejectPer1000': 430.27,
+            'dokumen': 43,
+          },
         ],
       },
-      {'key': 'broker', 'label': 'Broker', 'error': 'Data belum dapat dimuat.', 'metrics': [], 'rows': []},
+      {
+        'key': 'broker',
+        'label': 'Broker',
+        'error': 'Data belum dapat dimuat.',
+        'metrics': [],
+        'rows': [],
+      },
     ],
   });
 
@@ -59,7 +96,10 @@ Future<void> pump(WidgetTester tester, FakeKpiRepository repo) async {
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
-      home: KpiScreen(repository: repo, initialDate: DateTime(2026, 11, 22, 15)),
+      home: KpiScreen(
+        repository: repo,
+        initialDate: DateTime(2026, 11, 22, 15),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -69,19 +109,27 @@ void main() {
   testWidgets('loads month-to-date KPI for the chosen day', (tester) async {
     final repo = FakeKpiRepository();
     await pump(tester, repo);
-    expect(repo.calls, ['2026-11-22']);
+    expect(repo.calls, ['2026-11-22', '2026-10-22']);
     expect(find.text('92.51%'), findsOneWidget);
     expect(find.text('7.94%'), findsOneWidget);
-    expect(find.text('MESIN WASHING 3'), findsOneWidget);
+    // Nama mesin tampil di grafik batang dan di tabel.
+    expect(find.text('MESIN WASHING 3'), findsNWidgets(2));
+    expect(find.text('Perbandingan per mesin'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('kpi-tab-inject')));
+    await tester.pumpAndSettle();
     expect(find.text('18.09 kg'), findsOneWidget);
     expect(find.text('430.27'), findsOneWidget);
     expect(find.text('Reject / 1.000 pcs (kg)'), findsOneWidget);
   });
 
-  testWidgets('a failing KPI shows its error, others still render', (tester) async {
+  testWidgets('a failing KPI shows its error, others still render', (
+    tester,
+  ) async {
     await pump(tester, FakeKpiRepository());
-    expect(find.text('Data belum dapat dimuat.'), findsOneWidget);
     expect(find.byKey(const ValueKey('kpi-washing')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('kpi-tab-broker')));
+    await tester.pumpAndSettle();
+    expect(find.text('Data belum dapat dimuat.'), findsOneWidget);
   });
 
   testWidgets('load failure shows retry', (tester) async {

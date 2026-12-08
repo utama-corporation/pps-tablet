@@ -115,7 +115,9 @@ class DetailsChangesSection extends StatelessWidget {
     if (oldItem == null || newItem == null) return true;
     return oldItem['Berat'] != newItem['Berat'] ||
         oldItem['IsPartial'] != newItem['IsPartial'] ||
-        oldItem['DateUsage'] != newItem['DateUsage'];
+        oldItem['DateUsage'] != newItem['DateUsage'] ||
+        oldItem['IdLokasi'] != newItem['IdLokasi'] ||
+        oldItem['IsLembab'] != newItem['IsLembab'];
   }
 }
 
@@ -293,6 +295,12 @@ class _DetailItemDisplay extends StatelessWidget {
 
     if (item['Berat'] != null) parts.add('${item['Berat']} kg');
     if (item['IsPartial'] == true) parts.add('Partial');
+    if (item['IsLembab'] case final bool isLembab) {
+      parts.add(isLembab ? 'Lembap' : 'Tidak lembap');
+    }
+    if (item['IdLokasi'] case final location?) {
+      parts.add('Lokasi $location');
+    }
     if (item['DateUsage'] != null) {
       parts.add('Used: ${item['DateUsage']}');
     }

@@ -51,77 +51,94 @@ class DashGreetingCard extends StatelessWidget {
     final group = user?.group.trim() ?? '';
     final count = permissionCount;
     return DashCard(
-      padding: const EdgeInsets.all(18),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 16,
-        runSpacing: 12,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                dashGreetingFor(now),
-                style: const TextStyle(fontSize: 13, color: _muted),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                user?.name ?? '…',
-                key: const Key('dash-user-name'),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: kProductionPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(now),
-                  if (group.isNotEmpty) group,
-                ].join(' · '),
-                style: const TextStyle(fontSize: 12, color: _muted),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    updatedAt == null
-                        ? 'Memuat data…'
-                        : 'Diperbarui ${DateFormat('HH:mm').format(updatedAt!)}',
-                    key: const Key('dash-updated'),
-                    style: const TextStyle(fontSize: 11, color: _faint),
-                  ),
-                  if (loading)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  else
-                    IconButton(
-                      key: const Key('dash-refresh'),
-                      tooltip: 'Muat ulang',
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 18,
-                      onPressed: onRefresh,
-                      icon: const Icon(
-                        Icons.refresh_rounded,
-                        color: kProductionPrimary,
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      dashGreetingFor(now),
+                      style: const TextStyle(fontSize: 13, color: _muted),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        user?.name ?? '…',
+                        key: const Key('dash-user-name'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: kProductionPrimary,
+                        ),
                       ),
                     ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        [
+                          DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(now),
+                          if (group.isNotEmpty) group,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: _muted),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      updatedAt == null
+                          ? 'Memuat data…'
+                          : 'Diperbarui ${DateFormat('HH:mm').format(updatedAt!)}',
+                      key: const Key('dash-updated'),
+                      style: const TextStyle(fontSize: 11, color: _faint),
+                    ),
+                    if (loading)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 6),
+                        child: SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else
+                      IconButton(
+                        key: const Key('dash-refresh'),
+                        tooltip: 'Muat ulang',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        iconSize: 18,
+                        onPressed: onRefresh,
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: kProductionPrimary,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          if (count != null)
+          if (count != null) ...[
+            const SizedBox(width: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: kProductionSurface,
                 border: Border.all(color: kProductionBorder),
@@ -157,6 +174,7 @@ class DashGreetingCard extends StatelessWidget {
                 ],
               ),
             ),
+          ],
         ],
       ),
     );

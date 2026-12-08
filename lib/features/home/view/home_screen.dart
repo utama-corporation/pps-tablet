@@ -25,12 +25,16 @@ class HomeScreen extends StatelessWidget {
   final Future<DashUser?> Function()? loadUser;
   final Future<UpdateInfo?> Function()? checkUpdate;
 
+  /// Jeda auto-refresh Dashboard; null = nonaktif.
+  final Duration? autoRefreshInterval;
+
   const HomeScreen({
     super.key,
     this.repository,
     this.onOpenRoute,
     this.loadUser,
     this.checkUpdate,
+    this.autoRefreshInterval = const Duration(minutes: 5),
   });
 
   static void _openInShell(String route, String title) {
@@ -77,6 +81,7 @@ class HomeScreen extends StatelessWidget {
               : (route) => PpsMenuCatalog.canOpenRoute(route, perms.can),
           loadUser: loadUser ?? _sessionUser,
           permissionCount: perms?.permissions.length,
+          autoRefreshInterval: autoRefreshInterval,
           favorit: favorit,
           onOpenReport: (report) => openReportItem(context, report),
           checkUpdate: checkUpdate ?? updater!.checkForUpdate,

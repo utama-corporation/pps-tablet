@@ -10,25 +10,38 @@ class KpiMetric {
 
   /// 'high' = makin tinggi makin baik, 'low' = makin rendah makin baik.
   final String good;
+
+  /// Target absolut dari backend bila dikirim; null = backend belum
+  /// menyediakan target untuk metrik ini.
+  final num? target;
   const KpiMetric({
     required this.key,
     required this.label,
     required this.value,
     this.unit = '',
     this.good = 'high',
+    this.target,
   });
   KpiMetric.fromJson(Map<String, dynamic> raw)
     : key = _str(raw['key']),
       label = _str(raw['label']),
       value = _num(raw['value']),
       unit = _str(raw['unit']),
-      good = _str(raw['good']).isEmpty ? 'high' : _str(raw['good']);
+      good = _str(raw['good']).isEmpty ? 'high' : _str(raw['good']),
+      target = _num(raw['target']);
 }
 
 /// Satu baris per mesin. Kolom yang terisi tergantung KPI-nya.
 class KpiRow {
   final String mesin;
-  final num? input, output, rendemen, waste, pcs, reject, rejectPer1000, dokumen;
+  final num? input,
+      output,
+      rendemen,
+      waste,
+      pcs,
+      reject,
+      rejectPer1000,
+      dokumen;
   const KpiRow({
     required this.mesin,
     this.input,

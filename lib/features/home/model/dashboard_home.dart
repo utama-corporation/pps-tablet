@@ -5,10 +5,14 @@ String _str(dynamic v) => v == null ? '' : '$v'.trim();
 class DashDelta {
   final num value;
   final String unit, direction;
+
+  /// Arah yang dianggap baik ('up'|'down'); backend lama: default 'up'.
+  final String good;
   DashDelta(Map<String, dynamic> raw)
     : value = _num(raw['value']) ?? 0,
       unit = _str(raw['unit']),
-      direction = _str(raw['direction']);
+      direction = _str(raw['direction']),
+      good = _str(raw['good']).isEmpty ? 'up' : _str(raw['good']);
 }
 
 class DashMetric {
@@ -80,27 +84,36 @@ class DashActivityItem {
   final String key, label;
   final int? value;
   final String error;
+
+  /// Rute tujuan dari backend; kosong bila backend lama tidak mengirimnya.
+  final String route;
   DashActivityItem(Map<String, dynamic> raw)
     : key = _str(raw['key']),
       label = _str(raw['label']),
       // Null = server tidak mengirim angka; jangan disamakan dengan 0.
       value = _num(raw['value'])?.toInt(),
-      error = _str(raw['error']);
+      error = _str(raw['error']),
+      route = _str(raw['route']);
 }
 
 class DashHome {
   final int rangeDays;
-  final DateTime? from, to, generatedAt;
+  final DateTime? from, to, generatedAt, prevFrom, prevTo;
   final List<DashDomain> domains;
 
   /// Null bila pengguna tidak berhak melihat tren (bukan berarti kosong).
   final List<DashTrendDay>? trend;
+
+  /// Seri tren periode pembanding (sepanjang periode yang sama sebelumnya).
+  final List<DashTrendDay>? prevTrend;
   final String trendError;
   final List<DashActivityItem> activity;
   DashHome(Map<String, dynamic> raw)
     : rangeDays = (_num(raw['range_days']) ?? 7).toInt(),
       from = DateTime.tryParse(_str(raw['from'])),
       to = DateTime.tryParse(_str(raw['to'])),
+      prevFrom = DateTime.tryParse(_str(raw['prev_from'])),
+      prevTo = DateTime.tryParse(_str(raw['prev_to'])),
       generatedAt = DateTime.tryParse(_str(raw['generated_at']))?.toLocal(),
       domains = [
         for (final row
@@ -112,6 +125,19 @@ class DashHome {
           ? [
               for (final row
                   in (raw['trend'] as List).whereType<Map<String, dynamic>>())
+                if (DateTime.tryParse(_str(row['date'])) case final d?)
+                  DashTrendDay(
+                    d,
+                    (_num(row['produksi']) ?? 0).toDouble(),
+                    (_num(row['penjualan']) ?? 0).toDouble(),
+                  ),
+            ]
+          : null,
+      prevTrend = raw['trend_prev'] is List
+          ? [
+              for (final row
+                  in (raw['trend_prev'] as List)
+                      .whereType<Map<String, dynamic>>())
                 if (DateTime.tryParse(_str(row['date'])) case final d?)
                   DashTrendDay(
                     d,

@@ -154,6 +154,7 @@ void main() {
     final screen = HomeScreen(
       repository: DashboardHomeRepository(api: api),
       onOpenRoute: onOpenRoute,
+      autoRefreshInterval: null,
       loadUser: () async => const DashUser('Budi Santoso', 'Operator Mixer'),
       checkUpdate: () async => update,
     );
@@ -194,7 +195,8 @@ void main() {
     expect(find.text('Produksi vs Penjualan'), findsOneWidget);
     expect(find.text('Washing · 10'), findsOneWidget);
     expect(find.text('Mixer · 30'), findsOneWidget);
-    expect(api.calls, 1);
+    // 1 muat dashboard + 4 muat ringkasan jadwal per area.
+    expect(api.calls, 5);
 
     await tester.tap(find.byKey(const Key('range-30')));
     await tester.pumpAndSettle();

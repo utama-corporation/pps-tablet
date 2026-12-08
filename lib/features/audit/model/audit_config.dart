@@ -37,6 +37,13 @@ class AuditModuleConfig {
   // =============================
   // Predefined configs
   // =============================
+  static const bahanBakuPallet = AuditModuleConfig(
+    module: 'bahan_baku_pallet',
+    pkField: 'NoBahanBaku',
+    displayName: 'Palet Bahan Baku',
+    fields: [],
+  );
+
   static const washing = AuditModuleConfig(
     module: 'washing',
     pkField: 'NoWashing',
@@ -1044,6 +1051,8 @@ class AuditModuleConfig {
   // =============================
   static AuditModuleConfig? forModule(String module) {
     switch (module.toLowerCase()) {
+      case 'bahan_baku_pallet':
+        return bahanBakuPallet;
       case 'washing':
         return washing;
       case 'broker':

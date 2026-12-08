@@ -48,11 +48,14 @@ class DashDeltaPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final up = delta.direction == 'up';
     final down = delta.direction == 'down';
-    final color = up
+    final favorable = delta.direction == 'flat'
+        ? null
+        : delta.direction == (delta.good == 'down' ? 'down' : 'up');
+    final color = favorable == null
+        ? const Color(0xFF64748B)
+        : favorable
         ? const Color(0xFF0A7349)
-        : down
-        ? const Color(0xFFB91C1C)
-        : const Color(0xFF64748B);
+        : const Color(0xFFB91C1C);
     final icon = up
         ? Icons.arrow_upward_rounded
         : down
@@ -239,7 +242,7 @@ class DashDomainCard extends StatelessWidget {
             children: [
               Text(
                 NumberFormat(
-                  '#,##0',
+                  '#,##0.##',
                   'id_ID',
                 ).format(_numValue(primary?.value)),
                 style: const TextStyle(
@@ -341,9 +344,10 @@ class DashDomainCard extends StatelessWidget {
     );
   }
 
-  String _fmt(dynamic v) => NumberFormat('#,##0', 'id_ID').format(_numValue(v));
-  int _numValue(dynamic v) {
-    if (v is num) return v.toInt();
-    return int.tryParse('${v ?? 0}') ?? 0;
+  String _fmt(dynamic v) =>
+      NumberFormat('#,##0.##', 'id_ID').format(_numValue(v));
+  num _numValue(dynamic v) {
+    if (v is num) return v;
+    return num.tryParse('${v ?? 0}') ?? 0;
   }
 }

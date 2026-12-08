@@ -33,6 +33,7 @@ import '../widgets/mixer_output_tile.dart';
 import '../widgets/mixer_sak_picker_dialog.dart';
 import '../widgets/mixer_gilingan_weight_dialog.dart';
 import '../widgets/mixer_production_output_form_dialog.dart';
+import '../../shared/widgets/schedule_pull.dart';
 import '../../../label/mixer/repository/mixer_repository.dart';
 import '../../../../core/network/endpoints.dart';
 import 'package:pps_tablet/features/production/shared/shared.dart';
@@ -425,9 +426,7 @@ class _MixerProductionInputScreenState extends State<MixerProductionInputScreen>
   /// [MixerProductionInputViewModel.commitPickedToTemp] early-return kalau
   /// `_pickedRows` kosong, jadi baris hasil lookup harus di-pick dulu — sama
   /// seperti yang dilakukan MixerSakPickerDialog & MixerGilinganWeightDialog.
-  Future<void> _commitCrusherDirectly(
-    MixerProductionInputViewModel vm,
-  ) async {
+  Future<void> _commitCrusherDirectly(MixerProductionInputViewModel vm) async {
     final lookup = vm.lastLookup;
     var added = 0;
     if (lookup != null && lookup.data.isNotEmpty) {
@@ -671,10 +670,7 @@ class _MixerProductionInputScreenState extends State<MixerProductionInputScreen>
     try {
       await _prodRepo.completeProduksi(widget.noProduksi);
       if (!mounted) return;
-      _showSnack(
-        '✅ Produksi berhasil dikunci',
-        backgroundColor: Colors.green,
-      );
+      _showSnack('✅ Produksi berhasil dikunci', backgroundColor: Colors.green);
       await _loadHeader();
     } catch (e) {
       if (!mounted) return;
@@ -1210,10 +1206,10 @@ class _MixerProductionInputScreenState extends State<MixerProductionInputScreen>
                                   bbGroups: bbGroups,
                                   brokerGroups: brokerGroups,
                                   washingGroups: washingGroups,
-gilinganGroups: gilinganGroups,
-                                mixerGroups: mixerGroups,
-                                crusherGroups: crusherGroups,
-                              ),
+                                  gilinganGroups: gilinganGroups,
+                                  mixerGroups: mixerGroups,
+                                  crusherGroups: crusherGroups,
+                                ),
                               ),
                             ),
                           ),
@@ -2111,6 +2107,9 @@ gilinganGroups: gilinganGroups,
                       _showSnack('Data di-refresh');
                     },
                     produksiStatus: _header?.produksiStatus,
+                    scheduleArea: 'mixer',
+                    onPullSchedule: (entry) =>
+                        openProductionFromSchedule(context, entry),
                     // Slot tombol ini jadi toggle: "Kunci" saat produksi masih
                     // terbuka → "Buka Kunci" saat sudah complete (butuh izin
                     // produksi_mixer:update). Tanpa izin → tombol grey disabled.

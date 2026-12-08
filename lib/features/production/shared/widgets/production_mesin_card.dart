@@ -21,6 +21,10 @@ class MesinCardData {
   final String? namaFurnitureMaterial;
   final VoidCallback? onQcTap;
 
+  /// Badge jadwal hari ini (SPK · jam) untuk mesin yang belum berproduksi.
+  final String? scheduleText;
+  final VoidCallback? onScheduleTap;
+
   const MesinCardData({
     required this.namaMesin,
     required this.isActive,
@@ -33,6 +37,8 @@ class MesinCardData {
     this.namaWarna,
     this.namaFurnitureMaterial,
     this.onQcTap,
+    this.scheduleText,
+    this.onScheduleTap,
   });
 
   bool get isPending => machineStatus == MachineStatus.pending;
@@ -70,11 +76,15 @@ class ProductionMesinCard extends StatelessWidget {
           bgColor = null;
       }
     } else {
-      borderColor = data.isActive ? const Color(0xFF93C5FD) : const Color(0xFFFCA5A5);
+      borderColor = data.isActive
+          ? const Color(0xFF93C5FD)
+          : const Color(0xFFFCA5A5);
       bgColor = null;
     }
 
-    final showInfo = data.machineStatus != null ? data.hasProduction : data.isActive;
+    final showInfo = data.machineStatus != null
+        ? data.hasProduction
+        : data.isActive;
 
     return Material(
       color: bgColor ?? Colors.white,
@@ -117,7 +127,9 @@ class ProductionMesinCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0277BD).withValues(alpha: 0.10),
+                          color: const Color(
+                            0xFF0277BD,
+                          ).withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(5),
                         ),
                         child: const Icon(
@@ -138,7 +150,8 @@ class ProductionMesinCard extends StatelessWidget {
               const Divider(height: 1, color: Color(0xFFE2E8F0)),
               const SizedBox(height: 6),
               if (showInfo) ...[
-                if (data.shiftTimeText != null && data.shiftTimeText!.isNotEmpty)
+                if (data.shiftTimeText != null &&
+                    data.shiftTimeText!.isNotEmpty)
                   ProductionSmallInfoRow(
                     icon: Icons.access_time_outlined,
                     text: data.shiftTimeText!,
@@ -201,6 +214,54 @@ class ProductionMesinCard extends StatelessWidget {
                     fontStyle: FontStyle.italic,
                   ),
                 ),
+              if ((data.scheduleText ?? '').isNotEmpty) ...[
+                const SizedBox(height: 6),
+                InkWell(
+                  onTap: data.onScheduleTap,
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0277BD).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.event_note_outlined,
+                          size: 12,
+                          color: Color(0xFF0277BD),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            data.scheduleText!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0277BD),
+                            ),
+                          ),
+                        ),
+                        if (data.onScheduleTap != null)
+                          const Text(
+                            'Tarik',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0277BD),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

@@ -7,6 +7,7 @@ import 'package:shimmer/shimmer.dart';
 
 import 'package:pps_tablet/core/view/app_shell.dart';
 import 'package:pps_tablet/features/production/shared/shared.dart';
+import '../../shared/widgets/schedule_pull.dart';
 
 import '../../../../common/widgets/confirm_dialog.dart';
 import '../../../../common/widgets/error_status_dialog.dart';
@@ -82,7 +83,7 @@ class _InjectProductionInputScreenState
     extends State<InjectProductionInputScreen> {
   String _selectedInputTab = 'fwip';
 
-// ── Scan mode (full = semua item sekuens dari label, partial = pilih sak) ──
+  // ── Scan mode (full = semua item sekuens dari label, partial = pilih sak) ──
   /// Dipilih dari tombol FULL / PARTIAL di header dialog scan, lalu diteruskan
   /// ke `InjectSakPickerDialog` untuk kategori ber-sak (Mixer, Broker, Gilingan).
   ///
@@ -110,7 +111,9 @@ class _InjectProductionInputScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              isPartial ? 'Pilih sak (1 label = 1 sak)' : 'Semua sak dari label',
+              isPartial
+                  ? 'Pilih sak (1 label = 1 sak)'
+                  : 'Semua sak dari label',
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 12,
@@ -237,11 +240,13 @@ class _InjectProductionInputScreenState
   // 23:00-07:00 → jam 00:30 jatuh di tanggal esok), semua batas di sini
   // memakai DateTime absolut hasil bucket, bukan jam device.
 
-  DateTime? get _shiftStartAt =>
-      _bucketLabelOrder.isEmpty ? null : _bucketStartTimes[_bucketLabelOrder.first];
+  DateTime? get _shiftStartAt => _bucketLabelOrder.isEmpty
+      ? null
+      : _bucketStartTimes[_bucketLabelOrder.first];
 
-  DateTime? get _shiftEndAt =>
-      _bucketLabelOrder.isEmpty ? null : _bucketEndTimes[_bucketLabelOrder.last];
+  DateTime? get _shiftEndAt => _bucketLabelOrder.isEmpty
+      ? null
+      : _bucketEndTimes[_bucketLabelOrder.last];
 
   /// Awal bucket pertama yang belum ditutup (belum submitted & belum
   /// expired). Split tidak boleh lebih awal dari sini karena bucket-bucket
@@ -284,7 +289,9 @@ class _InjectProductionInputScreenState
     if (window == null) return null;
     final shiftStart = window.min;
     final anchor = _splitAnchorBucketStart;
-    final base = (anchor != null && anchor.isAfter(shiftStart)) ? anchor : shiftStart;
+    final base = (anchor != null && anchor.isAfter(shiftStart))
+        ? anchor
+        : shiftStart;
     // Backend menolak hourStart yang <= HourStart produksi asal
     // ("Jam Mulai harus lebih besar dari ..."), jadi batas bawah window harus
     // eksklusif — kalau min == HourStart, dialog akan mengirim nilai yang pasti
@@ -493,13 +500,21 @@ class _InjectProductionInputScreenState
           carryOutByJenis[id] = batch.carryOverOut;
         } else if (outputJenisIds.length > 1) {
           carryInByJenis.addAll(
-            _distributeByPpl(batch.carryOverIn, outputJenisIds, pcsPerLabelData),
+            _distributeByPpl(
+              batch.carryOverIn,
+              outputJenisIds,
+              pcsPerLabelData,
+            ),
           );
           pcsInByJenis.addAll(
             _distributeByPpl(batch.pcsInput, outputJenisIds, pcsPerLabelData),
           );
           carryOutByJenis.addAll(
-            _distributeByPpl(batch.carryOverOut, outputJenisIds, pcsPerLabelData),
+            _distributeByPpl(
+              batch.carryOverOut,
+              outputJenisIds,
+              pcsPerLabelData,
+            ),
           );
         }
 
@@ -523,7 +538,10 @@ class _InjectProductionInputScreenState
         final mergedCarryIn = existing!.carryOverIn;
         final mergedPcsInput = existing.pcsInput + batch.pcsInput;
         final mergedLabels = existing.labelsCreated + labelsCreated;
-        final merged = _mergeByJenis(existing.carryOverInByJenis, carryInByJenis);
+        final merged = _mergeByJenis(
+          existing.carryOverInByJenis,
+          carryInByJenis,
+        );
         final mergedPcs = _mergeByJenis(existing.pcsInputByJenis, pcsInByJenis);
         final totalPcs = mergedCarryIn + mergedPcsInput;
         final carryOut = isLast
@@ -552,8 +570,8 @@ class _InjectProductionInputScreenState
           carryOverOutByJenis: carryOutByJenis.isNotEmpty
               ? carryOutByJenis
               : (existing.carryOverOutByJenis.isNotEmpty
-                  ? existing.carryOverOutByJenis
-                  : {}),
+                    ? existing.carryOverOutByJenis
+                    : {}),
           berat: batch.berat ?? existing.berat,
           cycleTime: batch.cycleTime ?? existing.cycleTime,
           counter: batch.counter ?? existing.counter,
@@ -610,7 +628,9 @@ class _InjectProductionInputScreenState
   /// yang hanya meneruskan carry-out dari bucket `submitted`).
   void _dumpBucketChain(List<InjectBatchItem> batches) {
     if (!kDebugMode) return;
-    final buf = StringBuffer('[inject-chain] $batches.length batch dari server\n');
+    final buf = StringBuffer(
+      '[inject-chain] $batches.length batch dari server\n',
+    );
     for (final b in batches) {
       buf.writeln(
         '  batch hourStart="${b.hourStart}" -> ${_hourToMinutes(b.hourStart)}'
@@ -1033,8 +1053,7 @@ class _InjectProductionInputScreenState
     if (isBonggolan) {
       return [
         for (final r in sisa.bonggolan)
-          if (r.jenis != null &&
-              (SisaJenisDraft.beratOf(r.beratCtrl) ?? 0) > 0)
+          if (r.jenis != null && (SisaJenisDraft.beratOf(r.beratCtrl) ?? 0) > 0)
             InjectBatchLabelItem(
               code: '',
               namaJenis: r.jenis!.namaBonggolan,
@@ -1267,8 +1286,7 @@ class _InjectProductionInputScreenState
     } else if (lastFilled.isNotEmpty) {
       carryOverIn = _bucketStates[lastFilled]?.carryOverOut ?? 0;
       carryOverInByJenis =
-          _bucketStates[lastFilled]?.carryOverOutByJenis ??
-          const <int, int>{};
+          _bucketStates[lastFilled]?.carryOverOutByJenis ?? const <int, int>{};
       // hourStart = ujung akhir dari bucket terisi terakhir (= awal bucket berikutnya)
       terminateHourStart = lastFilled.split(' - ').last.trim();
     } else {
@@ -1464,8 +1482,14 @@ class _InjectProductionInputScreenState
   }
 
   // Prefix label yang valid untuk proses Inject (sesuai validasi server).
-  static const List<String> _validInjectPrefixes =
-      ['BB.', 'D.', 'H.', 'V.', 'F.', 'BP.'];
+  static const List<String> _validInjectPrefixes = [
+    'BB.',
+    'D.',
+    'H.',
+    'V.',
+    'F.',
+    'BP.',
+  ];
 
   Future<String?> _onCodeReady(String code) async {
     // Validasi prefix di sisi klien agar pesan jelas (server balas 500 untuk
@@ -1622,10 +1646,8 @@ class _InjectProductionInputScreenState
       final result = await showDialog<BahanPendukungQtyResult>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => BahanPendukungQtyDialog(
-          item: it,
-          primaryColor: _kInjectPrimary,
-        ),
+        builder: (_) =>
+            BahanPendukungQtyDialog(item: it, primaryColor: _kInjectPrimary),
       );
       if (result == null) {
         skipped++;
@@ -2010,8 +2032,10 @@ class _InjectProductionInputScreenState
       }
     }
     final materialCount = materialAll.length;
-    final materialQty =
-        materialAll.fold<num>(0, (sum, it) => sum + (it.Jumlah ?? 0));
+    final materialQty = materialAll.fold<num>(
+      0,
+      (sum, it) => sum + (it.Jumlah ?? 0),
+    );
 
     // ── grand total ────────────────────────────────────────────────
     final grandLabel =
@@ -2191,7 +2215,7 @@ class _InjectProductionInputScreenState
                                   fwipGroups: fwipGroups,
                                   brokerGroups: brokerGroups,
                                   mixerGroups: mixerGroups,
-gilinganGroups: gilinganGroups,
+                                  gilinganGroups: gilinganGroups,
                                   crusherGroups: crusherGroups,
                                   materialAll: materialAll,
                                   tempMaterialIds: tempMaterialIds,
@@ -2766,9 +2790,7 @@ gilinganGroups: gilinganGroups,
         ),
       );
     }
-    entries.addAll(
-      _buildProductionSisaEntries(label, excludeCodes: seen),
-    );
+    entries.addAll(_buildProductionSisaEntries(label, excludeCodes: seen));
     return entries;
   }
 
@@ -2787,7 +2809,9 @@ gilinganGroups: gilinganGroups,
     final vm = context.read<InjectProductionInputViewModel>();
     final seen = {...excludeCodes};
 
-    for (final o in vm.bonggolanOutputsOf(widget.noProduksi) ?? const <InjectBonggolanOutputItem>[]) {
+    for (final o
+        in vm.bonggolanOutputsOf(widget.noProduksi) ??
+            const <InjectBonggolanOutputItem>[]) {
       if (o.noBonggolan.isEmpty || !seen.add(o.noBonggolan)) continue;
       entries.add(
         _PrintableLabelEntry(
@@ -2796,13 +2820,16 @@ gilinganGroups: gilinganGroups,
           category: 'Bonggolan',
           pdfUrl: ApiConstants.bonggolanLabelPdf(o.noBonggolan),
           feature: 'bonggolan',
-          markAsPrinted: () => BonggolanRepository().markAsPrinted(o.noBonggolan),
+          markAsPrinted: () =>
+              BonggolanRepository().markAsPrinted(o.noBonggolan),
           berat: o.berat,
           hasBeenPrinted: o.hasBeenPrinted,
         ),
       );
     }
-    for (final o in vm.rejectOutputsOf(widget.noProduksi) ?? const <InjectRejectOutputItem>[]) {
+    for (final o
+        in vm.rejectOutputsOf(widget.noProduksi) ??
+            const <InjectRejectOutputItem>[]) {
       if (o.noReject.isEmpty || !seen.add(o.noReject)) continue;
       entries.add(
         _PrintableLabelEntry(
@@ -3030,9 +3057,7 @@ gilinganGroups: gilinganGroups,
     if (_bucketLabelOrder.isEmpty) return false;
     final lastOpensAt = _bucketEndTimes[_bucketLabelOrder.last];
     if (lastOpensAt == null) return false;
-    return !DateTime.now().isBefore(
-      lastOpensAt.subtract(_kSisaPanelLeadTime),
-    );
+    return !DateTime.now().isBefore(lastOpensAt.subtract(_kSisaPanelLeadTime));
   }
 
   /// Seksi label "Sisa Akhir Shift". Bonggolan & reject dikelola sebagai label
@@ -3052,20 +3077,22 @@ gilinganGroups: gilinganGroups,
       reject: vm.rejectOutputsOf(widget.noProduksi) ?? [],
       onAddBonggolan: locked ? null : _openAddBonggolanOutputDialog,
       onAddReject: locked ? null : _openAddRejectOutputDialog,
-      onDeleteBonggolan: locked ? null : (code) {
-        final item =
-            (vm.bonggolanOutputsOf(widget.noProduksi) ?? [])
-                .where((e) => e.noBonggolan == code)
-                .firstOrNull;
-        if (item != null) _deleteBonggolanOutput(item);
-      },
-      onDeleteReject: locked ? null : (code) {
-        final item =
-            (vm.rejectOutputsOf(widget.noProduksi) ?? [])
-                .where((e) => e.noReject == code)
-                .firstOrNull;
-        if (item != null) _deleteRejectOutput(item);
-      },
+      onDeleteBonggolan: locked
+          ? null
+          : (code) {
+              final item = (vm.bonggolanOutputsOf(widget.noProduksi) ?? [])
+                  .where((e) => e.noBonggolan == code)
+                  .firstOrNull;
+              if (item != null) _deleteBonggolanOutput(item);
+            },
+      onDeleteReject: locked
+          ? null
+          : (code) {
+              final item = (vm.rejectOutputsOf(widget.noProduksi) ?? [])
+                  .where((e) => e.noReject == code)
+                  .firstOrNull;
+              if (item != null) _deleteRejectOutput(item);
+            },
       onTapBonggolan: (o) => _openBonggolanDetail(o),
       onTapReject: (o) => _openRejectDetail(o),
     );
@@ -3350,9 +3377,9 @@ gilinganGroups: gilinganGroups,
         // Bucket terakhir juga menampilkan seluruh label bonggolan/reject
         // produksi supaya operator bisa mencetak semuanya dari satu tempat.
         codes.addAll(
-          _buildProductionSisaEntries(label)
-              .map((e) => e.code)
-              .where((c) => c.trim().isNotEmpty),
+          _buildProductionSisaEntries(
+            label,
+          ).map((e) => e.code).where((c) => c.trim().isNotEmpty),
         );
         return _HourlyTimelineGroup<_BucketLabelEntry>(
           label: label,
@@ -3380,8 +3407,7 @@ gilinganGroups: gilinganGroups,
           // sebelumnya tetap persis seperti sebelumnya (tanpa seksi bonggolan
           // & reject), baik tersedia maupun terkunci.
           sisaInputOpen: isLastBucket && _isSisaPanelOpen,
-          sisaLabelsBuilder:
-              isLastBucket ? _buildSisaLabelsSection : null,
+          sisaLabelsBuilder: isLastBucket ? _buildSisaLabelsSection : null,
           onSubmit:
               (
                 jenisItems,
@@ -3499,7 +3525,7 @@ gilinganGroups: gilinganGroups,
                     gantiDisabledReason: _canSplit
                         ? null
                         : (_splitWindowBlockedReason ??
-                            'Tidak dapat ganti produksi: data pada jam saat ini sudah diinput. Tunggu jam berikutnya.'),
+                              'Tidak dapat ganti produksi: data pada jam saat ini sudah diinput. Tunggu jam berikutnya.'),
                     onTerminate: _canTerminate ? _openTerminateDialog : null,
                     terminateDisabledReason: _canTerminate
                         ? null
@@ -3511,6 +3537,9 @@ gilinganGroups: gilinganGroups,
                       noProduksi: widget.noProduksi,
                     ),
 
+                    scheduleArea: 'inject',
+                    onPullSchedule: (entry) =>
+                        openProductionFromSchedule(context, entry),
                     trailingActions: const [],
                   ),
                 Expanded(
@@ -3552,10 +3581,7 @@ gilinganGroups: gilinganGroups,
                             ];
                       final crusherAll = loading
                           ? <CrusherItem>[]
-                          : [
-                              ...vm.tempCrusher.reversed,
-                              ...?inputs?.crusher,
-                            ];
+                          : [...vm.tempCrusher.reversed, ...?inputs?.crusher];
                       final tempMat = vm.tempCabinetMaterial;
                       final dbMat =
                           inputs?.cabinetMaterial ??
@@ -3592,7 +3618,7 @@ gilinganGroups: gilinganGroups,
                           fwipGroups: fwipGroups,
                           brokerGroups: brokerGroups,
                           mixerGroups: mixerGroups,
-gilinganGroups: gilinganGroups,
+                          gilinganGroups: gilinganGroups,
                           crusherGroups: crusherGroups,
                           materialAll: materialAll,
                           tempMaterialIds: tempMaterialIds,
@@ -3987,9 +4013,9 @@ List<InjectBatchLabelItem> _dedupeLabelItems(
 int? _hourToMinutes(String? raw) {
   final s = (raw ?? '').trim();
   if (s.isEmpty) return null;
-  final anchored = RegExp(
-    r'^(\d{1,2}):(\d{2})',
-  ).firstMatch(s) ?? RegExp(r'(\d{1,2}):(\d{2})').firstMatch(s);
+  final anchored =
+      RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(s) ??
+      RegExp(r'(\d{1,2}):(\d{2})').firstMatch(s);
   if (anchored == null) return null;
   final hour = int.tryParse(anchored.group(1)!);
   final minute = int.tryParse(anchored.group(2)!);
@@ -4049,9 +4075,7 @@ Map<int, int> _distributeByPpl(
     k += 1;
   }
 
-  return {
-    for (var i = 0; i < jenisIds.length; i++) jenisIds[i]: base[i],
-  };
+  return {for (var i = 0; i < jenisIds.length; i++) jenisIds[i]: base[i]};
 }
 
 /// Normalisasi string jam dari server ("HH:mm:ss", "HH:mm", atau satu digit)
@@ -4652,15 +4676,7 @@ class _HourlyPcsSectionState extends State<_HourlyPcsSection> {
       _isSubmitting = true;
     });
     try {
-      await widget.onSubmit(
-        const [],
-        null,
-        null,
-        null,
-        null,
-        keterangan,
-        true,
-      );
+      await widget.onSubmit(const [], null, null, null, null, keterangan, true);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -5729,30 +5745,30 @@ class _HourlyPcsSectionState extends State<_HourlyPcsSection> {
     final multiJenis = outputs.length > 1;
 
     final emptyByJenis = data.carryOverInByJenis.isEmpty;
-      final firstJenisId = outputs.isEmpty ? -1 : outputs.first.idJenis;
-      Widget buildJenisRowDisabled(InjectOutputJenis jenis) {
-        final carryIn = data.carryOverInByJenis.containsKey(jenis.idJenis)
-            ? data.carryOverInByJenis[jenis.idJenis]!
-            : (outputs.length == 1
+    final firstJenisId = outputs.isEmpty ? -1 : outputs.first.idJenis;
+    Widget buildJenisRowDisabled(InjectOutputJenis jenis) {
+      final carryIn = data.carryOverInByJenis.containsKey(jenis.idJenis)
+          ? data.carryOverInByJenis[jenis.idJenis]!
+          : (outputs.length == 1
                 ? data.carryOverIn
                 : (emptyByJenis && jenis.idJenis == firstJenisId
-                    ? data.carryOverIn
-                    : 0));
-        final pcsIn = data.pcsInputByJenis.containsKey(jenis.idJenis)
-            ? data.pcsInputByJenis[jenis.idJenis]!
-            : (outputs.length == 1
+                      ? data.carryOverIn
+                      : 0));
+      final pcsIn = data.pcsInputByJenis.containsKey(jenis.idJenis)
+          ? data.pcsInputByJenis[jenis.idJenis]!
+          : (outputs.length == 1
                 ? data.pcsInput
                 : (data.pcsInputByJenis.isEmpty && jenis.idJenis == firstJenisId
-                    ? data.pcsInput
-                    : 0));
-        final carryOut = data.carryOverOutByJenis.containsKey(jenis.idJenis)
-            ? data.carryOverOutByJenis[jenis.idJenis]!
-            : (outputs.length == 1
+                      ? data.pcsInput
+                      : 0));
+      final carryOut = data.carryOverOutByJenis.containsKey(jenis.idJenis)
+          ? data.carryOverOutByJenis[jenis.idJenis]!
+          : (outputs.length == 1
                 ? data.carryOverOut
                 : (data.carryOverOutByJenis.isEmpty &&
-                        jenis.idJenis == firstJenisId
-                    ? data.carryOverOut
-                    : 0));
+                          jenis.idJenis == firstJenisId
+                      ? data.carryOverOut
+                      : 0));
       // Bucket yang tidak mengonsumsi pcs (tidak ada input dan tidak ada label
       // tercipta) meneruskan carry-in apa adanya — sama dengan aturan rantai
       // di `_recomputeBucketStatuses`, supaya angka yang tampil di bucket ini

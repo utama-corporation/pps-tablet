@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../../shared/widgets/schedule_pull.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../common/widgets/error_status_dialog.dart';
@@ -52,11 +53,13 @@ class _MixerProductionMesinScreenState
   MixerMesinInfo? _selectedMesinInfo;
   bool _isRiwayatExpanded = false;
   int _sidebarTab = 0; // 0 = Riwayat Produksi, 1 = Stok Item
+  Map<int, ScheduleEntryInfo> _scheduleByMachine = const {};
 
   @override
   void initState() {
     super.initState();
     _loadMesin();
+    _loadScheduleBadges();
     _loadProduksiPage();
     _produksiScrollCtl.addListener(_onProduksiScroll);
   }
@@ -70,6 +73,12 @@ class _MixerProductionMesinScreenState
   Future<void> _loadMesin() async {
     final future = _prodRepo.fetchMixerMesin();
     if (mounted) setState(() => _mesinFuture = future);
+  }
+
+  Future<void> _loadScheduleBadges() async {
+    final map = await fetchTodayScheduleByMachine('mixer');
+    if (!mounted) return;
+    setState(() => _scheduleByMachine = map);
   }
 
   void _onProduksiScroll() {
@@ -140,7 +149,11 @@ class _MixerProductionMesinScreenState
 
   // ── Card / row data converters ────────────────────────────────────────────
 
-  static MesinCardData _toMesinCardData(MixerMesinInfo mesin) {
+  static MesinCardData _toMesinCardData(
+    MixerMesinInfo mesin, {
+    ScheduleEntryInfo? schedule,
+    VoidCallback? onScheduleTap,
+  }) {
     String? shiftTimeText;
     if (mesin.hasProduction) {
       final parts = <String>[];
@@ -157,6 +170,10 @@ class _MixerProductionMesinScreenState
       outputJenisNama: mesin.produksiList.isNotEmpty
           ? mesin.produksiList.first.outputJenisNama
           : null,
+      scheduleText: schedule == null
+          ? null
+          : '${schedule.spk} · ${schedule.timeRange}',
+      onScheduleTap: onScheduleTap,
     );
   }
 
@@ -358,8 +375,20 @@ class _MixerProductionMesinScreenState
                               itemCount: allMesin.length,
                               itemBuilder: (context, index) {
                                 final mesin = allMesin[index];
+                                final scheduleEntry = mesin.hasProduction
+                                    ? null
+                                    : _scheduleByMachine[mesin.idMesin];
                                 return ProductionMesinCard(
-                                  data: _toMesinCardData(mesin),
+                                  data: _toMesinCardData(
+                                    mesin,
+                                    schedule: scheduleEntry,
+                                    onScheduleTap: scheduleEntry == null
+                                        ? null
+                                        : () => openProductionFromSchedule(
+                                            context,
+                                            scheduleEntry,
+                                          ),
+                                  ),
                                   onTap: () => _onMesinTap(mesin),
                                 );
                               },

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/widgets/schedule_pull.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../common/widgets/error_status_dialog.dart';
@@ -56,11 +57,13 @@ class _InjectProductionMesinScreenState
   InjectMesinInfo? _selectedMesinInfo;
   bool _isRiwayatExpanded = false;
   int _sidebarTab = 0; // 0 = Riwayat Produksi, 1 = Stok Item
+  Map<int, ScheduleEntryInfo> _scheduleByMachine = const {};
 
   @override
   void initState() {
     super.initState();
     _loadMesin();
+    _loadScheduleBadges();
     _loadProduksiPage();
     _produksiScrollCtl.addListener(_onProduksiScroll);
   }
@@ -74,6 +77,12 @@ class _InjectProductionMesinScreenState
   Future<void> _loadMesin() async {
     final future = _prodRepo.fetchInjectMesin();
     if (mounted) setState(() => _mesinFuture = future);
+  }
+
+  Future<void> _loadScheduleBadges() async {
+    final map = await fetchTodayScheduleByMachine('inject');
+    if (!mounted) return;
+    setState(() => _scheduleByMachine = map);
   }
 
   void _onProduksiScroll() {
@@ -146,7 +155,9 @@ class _InjectProductionMesinScreenState
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => InjectProductionInputScreen(noProduksi: noProduksi) //InjectProductionInputScreen(noProduksi: noProduksi),
+        builder: (_) => InjectProductionInputScreen(
+          noProduksi: noProduksi,
+        ), //InjectProductionInputScreen(noProduksi: noProduksi),
       ),
     );
   }
@@ -240,6 +251,8 @@ class _InjectProductionMesinScreenState
   static MesinCardData _toMesinCardData(
     InjectMesinInfo mesin, {
     VoidCallback? onQcTap,
+    ScheduleEntryInfo? schedule,
+    VoidCallback? onScheduleTap,
   }) {
     final current = mesin.hasProduction ? _currentItem(mesin) : null;
     String? shiftTimeText;
@@ -261,6 +274,10 @@ class _InjectProductionMesinScreenState
           ? current!.outputs.map((o) => o.namaJenis).join(', ')
           : null,
       onQcTap: onQcTap,
+      scheduleText: schedule == null
+          ? null
+          : '${schedule.spk} · ${schedule.timeRange}',
+      onScheduleTap: onScheduleTap,
     );
   }
 
@@ -390,8 +407,20 @@ class _InjectProductionMesinScreenState
                               itemCount: allMesin.length,
                               itemBuilder: (context, index) {
                                 final mesin = allMesin[index];
+                                final scheduleEntry = mesin.hasProduction
+                                    ? null
+                                    : _scheduleByMachine[mesin.idMesin];
                                 return ProductionMesinCard(
-                                  data: _toMesinCardData(mesin),
+                                  data: _toMesinCardData(
+                                    mesin,
+                                    schedule: scheduleEntry,
+                                    onScheduleTap: scheduleEntry == null
+                                        ? null
+                                        : () => openProductionFromSchedule(
+                                            context,
+                                            scheduleEntry,
+                                          ),
+                                  ),
                                   onTap: () => _onMesinTap(mesin),
                                   onLongPress: mesin.hasProduction
                                       ? () => _onMesinLongPress(mesin)

@@ -29,6 +29,7 @@ import '../../../label/washing/repository/washing_repository.dart';
 import '../../../../core/network/endpoints.dart';
 
 import 'package:pps_tablet/features/production/shared/shared.dart';
+import '../../shared/widgets/schedule_pull.dart';
 import '../widgets/washing_lookup_label_dialog.dart';
 import '../widgets/washing_lookup_label_partial_dialog.dart';
 import '../../shared/widgets/unsaved_temp_warning_dialog.dart';
@@ -1290,51 +1291,51 @@ class _WashingProductionInputScreenState
                               ),
                             )
                           else
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ProductionCategorySummaryTile(
-                                      summary: selectedSummary,
-                                      accentColor: _kWashingPrimary,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    ProductionInputGrandTotalBar(
-                                      totalLabel: totalLabel,
-                                      totalSak: grandSak,
-                                      totalBerat: grandBerat,
-                                      color: _kWashingPrimary,
-                                    ),
-                                  ],
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ProductionCategorySummaryTile(
+                                        summary: selectedSummary,
+                                        accentColor: _kWashingPrimary,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      ProductionInputGrandTotalBar(
+                                        totalLabel: totalLabel,
+                                        totalSak: grandSak,
+                                        totalBerat: grandBerat,
+                                        color: _kWashingPrimary,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              FloatingActionButton(
-                                heroTag: 'fab_scan_washing_input',
-                                mini: true,
-                                backgroundColor: locked
-                                    ? Colors.grey.shade300
-                                    : _kWashingPrimary,
-                                foregroundColor: Colors.white,
-                                onPressed: locked || vm.isLookupLoading
-                                    ? null
-                                    : _openScanDialog,
-                                child: vm.isLookupLoading
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.qr_code_scanner),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(width: 10),
+                                FloatingActionButton(
+                                  heroTag: 'fab_scan_washing_input',
+                                  mini: true,
+                                  backgroundColor: locked
+                                      ? Colors.grey.shade300
+                                      : _kWashingPrimary,
+                                  foregroundColor: Colors.white,
+                                  onPressed: locked || vm.isLookupLoading
+                                      ? null
+                                      : _openScanDialog,
+                                  child: vm.isLookupLoading
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(Icons.qr_code_scanner),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -1570,14 +1571,16 @@ class _WashingProductionInputScreenState
                                                 children: outputs
                                                     .map(
                                                       (o) => wrapOutputTile(
-                                                        code: o.noWashing.trim(),
+                                                        code: o.noWashing
+                                                            .trim(),
                                                         item: o,
                                                         accentColor:
                                                             _kWashingOutput,
                                                         builder: (overrideTap) =>
                                                             WashingOutputTile(
                                                               output: o,
-                                                              onTap: overrideTap,
+                                                              onTap:
+                                                                  overrideTap,
                                                               canPrint:
                                                                   !_isLockedOrComplete,
                                                             ),
@@ -1593,46 +1596,47 @@ class _WashingProductionInputScreenState
                                 if (isSelectingOutput)
                                   _outputSelectionBar(outputs)
                                 else
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          WashingOutputSummaryTile(
-                                            totalLabel: outputs.length,
-                                            totalSak: totalSak,
-                                            totalBerat: totalBerat,
-                                          ),
-                                          const SizedBox(height: 10),
-                                          WashingOutputGrandTotalBar(
-                                            totalLabel: outputs.length,
-                                            totalSak: totalSak,
-                                            totalBerat: totalBerat,
-                                          ),
-                                        ],
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            WashingOutputSummaryTile(
+                                              totalLabel: outputs.length,
+                                              totalSak: totalSak,
+                                              totalBerat: totalBerat,
+                                            ),
+                                            const SizedBox(height: 10),
+                                            WashingOutputGrandTotalBar(
+                                              totalLabel: outputs.length,
+                                              totalSak: totalSak,
+                                              totalBerat: totalBerat,
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    FloatingActionButton(
-                                      heroTag: 'fab_add_washing_output',
-                                      mini: true,
-                                      backgroundColor:
-                                          (_header == null ||
-                                              _isLockedOrComplete)
-                                          ? Colors.grey.shade300
-                                          : _kWashingOutput,
-                                      foregroundColor: Colors.white,
-                                      onPressed:
-                                          (_header == null ||
-                                              _isLockedOrComplete)
-                                          ? null
-                                          : onAddWashing,
-                                      child: const Icon(Icons.add),
-                                    ),
-                                  ],
-                                ),
+                                      const SizedBox(width: 10),
+                                      FloatingActionButton(
+                                        heroTag: 'fab_add_washing_output',
+                                        mini: true,
+                                        backgroundColor:
+                                            (_header == null ||
+                                                _isLockedOrComplete)
+                                            ? Colors.grey.shade300
+                                            : _kWashingOutput,
+                                        foregroundColor: Colors.white,
+                                        onPressed:
+                                            (_header == null ||
+                                                _isLockedOrComplete)
+                                            ? null
+                                            : onAddWashing,
+                                        child: const Icon(Icons.add),
+                                      ),
+                                    ],
+                                  ),
                               ],
                             ),
                           ),
@@ -1733,9 +1737,7 @@ class _WashingProductionInputScreenState
                 // bukan noBBPartial — grouping key (entry.key) tetap dipakai
                 // untuk matching/delete temp item.
                 final displaySubtitle = hasPartial
-                    ? bbPairLabel(
-                        entry.value.firstWhere((x) => x.isPartialRow),
-                      )
+                    ? bbPairLabel(entry.value.firstWhere((x) => x.isPartialRow))
                     : entry.key;
                 return ProductionInputGroupTile(
                   listenable: vm,
@@ -2155,6 +2157,8 @@ class _WashingProductionInputScreenState
                         _header!.tglProduksi!.month == DateTime.now().month &&
                         _header!.tglProduksi!.day == DateTime.now().day,
                     produksiStatus: _header?.produksiStatus,
+                    onPullSchedule: (entry) =>
+                        openProductionFromSchedule(context, entry),
                     onComplete: (_header?.isComplete == true)
                         ? null
                         : _handleComplete,

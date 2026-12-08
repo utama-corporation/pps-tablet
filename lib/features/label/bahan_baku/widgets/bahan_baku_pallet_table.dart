@@ -5,6 +5,7 @@ import '../../../../common/widgets/atlas_data_table.dart';
 import '../../../../common/widgets/info_line.dart';
 import '../../../../common/widgets/interactive_popover.dart';
 import '../../../../core/view_model/label_print_lock_socket_manager.dart';
+import '../../../audit/view/audit_screen_with_prefilled.dart';
 import '../model/bahan_baku_pallet.dart';
 import '../view_model/bahan_baku_view_model.dart';
 import 'bahan_baku_pallet_popover.dart';
@@ -65,6 +66,15 @@ class _BahanBakuPalletTableState extends State<BahanBakuPalletTable> {
         pallet: pallet,
         onClose: () => _popover.hide(),
         onInputQc: () => widget.onInputQcTap(pallet),
+        onAuditHistory: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AuditScreenWithPrefilledDoc(
+                documentNo: '${pallet.noBahanBaku}-${pallet.noPallet}',
+              ),
+            ),
+          );
+        },
         onAfterPrint: () {
           context.read<BahanBakuViewModel>().markAsPalletPrinted(
             noBahanBaku: pallet.noBahanBaku,

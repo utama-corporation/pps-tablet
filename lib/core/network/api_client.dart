@@ -139,12 +139,20 @@ class ApiClient {
           break;
         case 'POST':
           resp = await _client
-              .post(url, headers: headers, body: json.encode(body))
+              .post(
+                url,
+                headers: headers,
+                body: body != null ? json.encode(body) : null,
+              )
               .timeout(_timeout);
           break;
         case 'PUT':
           resp = await _client
-              .put(url, headers: headers, body: json.encode(body))
+              .put(
+                url,
+                headers: headers,
+                body: body != null ? json.encode(body) : null,
+              )
               .timeout(_timeout);
           break;
         case 'DELETE':

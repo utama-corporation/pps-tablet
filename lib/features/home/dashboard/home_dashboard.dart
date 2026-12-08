@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -49,6 +50,9 @@ class DashboardBody extends StatefulWidget {
   /// Dipanggil saat tombol "Perbarui" ditekan.
   final void Function(UpdateInfo info)? onUpdate;
 
+  /// Jeda auto-refresh berkala; null = nonaktif.
+  final Duration? autoRefreshInterval;
+
   const DashboardBody({
     super.key,
     required this.repository,
@@ -60,6 +64,7 @@ class DashboardBody extends StatefulWidget {
     this.onOpenReport,
     this.checkUpdate,
     this.onUpdate,
+    this.autoRefreshInterval = const Duration(minutes: 5),
   });
 
   @override
@@ -82,12 +87,47 @@ class _DashboardBodyState extends State<DashboardBody> {
   UpdateInfo? _update;
   bool _updateDismissed = false;
 
+  /// Ringkasan jadwal hari ini per area Scheduler (hanya area yang punya
+  /// data dan boleh diakses).
+  Map<String, ({int published, int drafts, int pulled})> _schedule = const {};
+  int _scheduleGeneration = 0;
+
+  bool _showProduksi = true;
+  bool _showPenjualan = true;
+  bool _showPrevTrend = false;
+  Timer? _autoRefreshTimer;
+
+  bool _customRange = false;
+  DateTime? _customFrom;
+  DateTime? _customTo;
+
+  static const _scheduleAreas = ['washing', 'broker', 'mixer', 'inject'];
+  static const _scheduleLabels = {
+    'washing': 'Washing',
+    'broker': 'Broker',
+    'mixer': 'Mixer',
+    'inject': 'Inject',
+  };
+  static const _scheduleIcons = {
+    'washing': Icons.precision_manufacturing_outlined,
+    'broker': Icons.local_shipping_outlined,
+    'mixer': Icons.blender_outlined,
+    'inject': Icons.factory_outlined,
+  };
+
   @override
   void initState() {
     super.initState();
     _load();
+    _loadSchedule();
     _loadUser();
     _checkUpdate();
+    final interval = widget.autoRefreshInterval;
+    if (interval != null) {
+      _autoRefreshTimer = Timer.periodic(interval, (_) {
+        if (mounted && !_loading) _refreshAll();
+      });
+    }
     // Selalu ambil favorit terbaru saat dashboard dibuka.
     widget.favorit?.load(fresh: true);
   }
@@ -115,6 +155,7 @@ class _DashboardBodyState extends State<DashboardBody> {
   /// Tombol muat ulang & tarik-ke-bawah: ringkasan sekaligus favorit.
   Future<void> _refreshAll() => Future.wait([
     _load(),
+    _loadSchedule(),
     if (widget.favorit != null) widget.favorit!.load(fresh: true),
   ]);
 
@@ -129,16 +170,25 @@ class _DashboardBodyState extends State<DashboardBody> {
 
   @override
   void dispose() {
+    _autoRefreshTimer?.cancel();
     _generation++;
+    _scheduleGeneration++;
     super.dispose();
   }
 
   Future<void> _load() async {
     final generation = ++_generation;
     final range = _range;
+    final customFrom = _customRange ? _customFrom : null;
+    final customTo = _customRange ? _customTo : null;
+    final ymd = DateFormat('yyyy-MM-dd');
     setState(() => _loading = true);
     try {
-      final home = await widget.repository.home(range);
+      final home = await widget.repository.home(
+        range,
+        from: customFrom == null ? null : ymd.format(customFrom),
+        to: customTo == null ? null : ymd.format(customTo),
+      );
       if (!mounted || generation != _generation) return;
       setState(() {
         _home = home;
@@ -154,9 +204,84 @@ class _DashboardBodyState extends State<DashboardBody> {
     }
   }
 
+  /// Ringkasan jadwal hari ini per area; area tanpa data/izin disembunyikan
+  /// dan kegagalan satu area tidak memengaruhi dashboard.
+  Future<void> _loadSchedule() async {
+    final generation = ++_scheduleGeneration;
+    final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final result = <String, ({int published, int drafts, int pulled})>{};
+    await Future.wait([
+      for (final area in _scheduleAreas)
+        () async {
+          try {
+            final data = await widget.repository.schedulerDay(area, date);
+            var published = 0;
+            var drafts = 0;
+            var pulled = 0;
+            final entries = data['entries'];
+            if (entries is List) {
+              for (final entry in entries) {
+                if (entry is Map && entry['published'] == true) {
+                  published++;
+                  if (entry['productionNo']?.toString().trim().isNotEmpty ??
+                      false) {
+                    pulled++;
+                  }
+                } else {
+                  drafts++;
+                }
+              }
+            }
+            if (published > 0 || drafts > 0) {
+              result[area] = (
+                published: published,
+                drafts: drafts,
+                pulled: pulled,
+              );
+            }
+          } catch (_) {
+            // Area tanpa izin / gagal dimuat: disembunyikan.
+          }
+        }(),
+    ]);
+    if (!mounted || generation != _scheduleGeneration) return;
+    setState(() => _schedule = result);
+  }
+
   void _setRange(int value) {
-    if (value == _range) return;
-    setState(() => _range = value);
+    if (value == _range && !_customRange) return;
+    setState(() {
+      _range = value;
+      _customRange = false;
+    });
+    _load();
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final initialRange =
+        (_customRange && _customFrom != null && _customTo != null)
+        ? DateTimeRange(start: _customFrom!, end: _customTo!)
+        : (_home?.from != null && _home?.to != null
+              ? DateTimeRange(start: _home!.from!, end: _home!.to!)
+              : DateTimeRange(
+                  start: now.subtract(Duration(days: _range - 1)),
+                  end: now.subtract(const Duration(days: 1)),
+                ));
+    final picked = await showDateRangePicker(
+      context: context,
+      initialDateRange: initialRange,
+      firstDate: DateTime(now.year - 3),
+      lastDate: now,
+      helpText: 'Pilih rentang tanggal dashboard',
+      saveText: 'Pakai Rentang',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _customRange = true;
+      _customFrom = picked.start;
+      _customTo = picked.end;
+    });
     _load();
   }
 
@@ -179,6 +304,23 @@ class _DashboardBodyState extends State<DashboardBody> {
     return (route, item.title.isEmpty ? label : item.title);
   }
 
+  /// Tujuan kartu aktivitas hari ini, hanya bila rute ada dan berhak.
+  (String, String)? _activityTarget(DashActivityItem item) {
+    if (item.route.isNotEmpty) {
+      final target = (item.route, item.label);
+      return _allowed(target.$1) ? target : null;
+    }
+    final (String, String)? target = switch (item.key) {
+      'bongkar_susun' => ('/shell/bongkar-susun', 'Bongkar Susun'),
+      _ when item.key.contains('sortir') => (
+        '/shell/sortir-reject',
+        'Sortir Reject',
+      ),
+      _ => null,
+    };
+    return target != null && _allowed(target.$1) ? target : null;
+  }
+
   bool _allowed(String route) =>
       widget.onOpenRoute != null && (widget.canOpenRoute?.call(route) ?? true);
 
@@ -191,7 +333,11 @@ class _DashboardBodyState extends State<DashboardBody> {
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final home = _home;
     // Data lama dari rentang lain diredupkan selama rentang baru dimuat.
-    final stale = home != null && home.rangeDays != _range;
+    final effectiveRangeDays =
+        _customRange && _customFrom != null && _customTo != null
+        ? _customTo!.difference(_customFrom!).inDays + 1
+        : _range;
+    final stale = home != null && home.rangeDays != effectiveRangeDays;
     final update = _update;
     return RefreshIndicator(
       color: kProductionPrimary,
@@ -258,13 +404,15 @@ class _DashboardBodyState extends State<DashboardBody> {
         children: [greeting, const SizedBox(height: 14), favorites],
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(flex: 5, child: greeting),
-        const SizedBox(width: 14),
-        Expanded(flex: 4, child: favorites),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(flex: 5, child: greeting),
+          const SizedBox(width: 14),
+          Expanded(flex: 4, child: favorites),
+        ],
+      ),
     );
   }
 
@@ -278,7 +426,7 @@ class _DashboardBodyState extends State<DashboardBody> {
               'Data per ${DateFormat('HH:mm').format(home.generatedAt!)}',
             if (home.from != null && home.to != null)
               '${short.format(home.from!)} – ${short.format(home.to!)}',
-            'dibandingkan ${home.rangeDays} hari sebelumnya',
+            'dibandingkan ${(home.prevFrom != null && home.prevTo != null) ? '${short.format(home.prevFrom!)} – ${short.format(home.prevTo!)}' : '${home.rangeDays} hari sebelumnya'}',
           ].join(' · ');
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -294,16 +442,29 @@ class _DashboardBodyState extends State<DashboardBody> {
               ChoiceChip(
                 key: Key('range-$value'),
                 label: Text('$value hari'),
-                selected: _range == value,
+                selected: !_customRange && _range == value,
                 onSelected: (_) => _setRange(value),
                 selectedColor: kProductionPrimary.withValues(alpha: 0.15),
                 labelStyle: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: _range == value
+                  color: !_customRange && _range == value
                       ? kProductionPrimary
                       : const Color(0xFF475569),
                 ),
               ),
+            ChoiceChip(
+              key: const Key('range-custom'),
+              label: const Text('Kustom'),
+              selected: _customRange,
+              onSelected: (_) => _pickCustomRange(),
+              selectedColor: kProductionPrimary.withValues(alpha: 0.15),
+              labelStyle: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: _customRange
+                    ? kProductionPrimary
+                    : const Color(0xFF475569),
+              ),
+            ),
           ],
         ),
         if (info.isNotEmpty)
@@ -426,7 +587,12 @@ class _DashboardBodyState extends State<DashboardBody> {
       if (row.isNotEmpty) {
         body.add(const SizedBox(height: 14));
         body.add(
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: row),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: row,
+            ),
+          ),
         );
       }
     } else {
@@ -434,6 +600,13 @@ class _DashboardBodyState extends State<DashboardBody> {
         if (body.isNotEmpty) body.add(const SizedBox(height: 14));
         body.add(card(d));
       }
+    }
+
+    if (_schedule.isNotEmpty && _allowed('/shell/scheduler')) {
+      body.add(const SizedBox(height: 16));
+      body.add(const _SectionLabel('Jadwal hari ini'));
+      body.add(const SizedBox(height: 8));
+      body.add(_scheduleCard());
     }
 
     if (home.trend != null || home.trendError.isNotEmpty) {
@@ -458,6 +631,77 @@ class _DashboardBodyState extends State<DashboardBody> {
   DashDomain? _domain(DashHome home, String key) =>
       home.domains.where((d) => d.key == key).firstOrNull;
 
+  Widget _scheduleCard() {
+    final visibleAreas = [
+      for (final area in _scheduleAreas)
+        if (_schedule.containsKey(area)) area,
+    ];
+    final card = DashCard(
+      child: Column(
+        children: [
+          for (final (index, area) in visibleAreas.indexed) ...[
+            if (index > 0) const Divider(height: 13),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  DashIconBadge(icon: _scheduleIcons[area]!),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _scheduleLabels[area]!,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Text(
+                    '${_schedule[area]!.published} terjadwal',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (_schedule[area]!.pulled > 0) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_schedule[area]!.pulled} terproduksi',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: kProductionOutput,
+                      ),
+                    ),
+                  ],
+                  if (_schedule[area]!.drafts > 0) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_schedule[area]!.drafts} draf menunggu',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFB54708),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: Color(0xFF94A3B8),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _opener(('/shell/scheduler', 'Scheduler')),
+        borderRadius: BorderRadius.circular(kProductionRadius),
+        child: card,
+      ),
+    );
+  }
+
   Widget _trendCard(DashHome home) {
     final trend = home.trend;
     if (trend == null) {
@@ -476,9 +720,17 @@ class _DashboardBodyState extends State<DashboardBody> {
         ),
       );
     }
-    final peak = trend
+    var peak = trend
         .map((d) => math.max(d.produksi, d.penjualan))
         .fold<double>(0, math.max);
+    final prevTrend = home.prevTrend;
+    final hasPrev = prevTrend != null && prevTrend.isNotEmpty;
+    if (hasPrev) {
+      final prevPeak = prevTrend
+          .map((d) => math.max(d.produksi, d.penjualan))
+          .fold<double>(0, math.max);
+      if (prevPeak > peak) peak = prevPeak;
+    }
     // Sekitar 4 garis grid berapa pun besarnya angka.
     final yStep = dashNiceStep(peak * 1.15 / 4);
     final maxY = math.max(yStep, (peak * 1.15 / yStep).ceil() * yStep);
@@ -491,6 +743,23 @@ class _DashboardBodyState extends State<DashboardBody> {
     final spotsPenjualan = [
       for (var i = 0; i < trend.length; i++)
         FlSpot(i.toDouble(), trend[i].penjualan),
+    ];
+    final spotsPrevProduksi = hasPrev
+        ? [
+            for (var i = 0; i < prevTrend.length; i++)
+              FlSpot(i.toDouble(), prevTrend[i].produksi),
+          ]
+        : <FlSpot>[];
+    final spotsPrevPenjualan = hasPrev
+        ? [
+            for (var i = 0; i < prevTrend.length; i++)
+              FlSpot(i.toDouble(), prevTrend[i].penjualan),
+          ]
+        : <FlSpot>[];
+    final seriesLabels = <String>[
+      if (_showProduksi) 'Produksi',
+      if (_showPenjualan) 'Penjualan',
+      if (_showPrevTrend && hasPrev) ...['Produksi lalu', 'Penjualan lalu'],
     ];
     return DashCard(
       child: Column(
@@ -508,9 +777,28 @@ class _DashboardBodyState extends State<DashboardBody> {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
               ),
-              _legendDot(kProductionPrimary, 'Produksi'),
+              _legendDot(
+                kProductionPrimary,
+                'Produksi',
+                enabled: _showProduksi,
+                onTap: () => setState(() => _showProduksi = !_showProduksi),
+              ),
               const SizedBox(width: 12),
-              _legendDot(kProductionOutput, 'Penjualan'),
+              _legendDot(
+                kProductionOutput,
+                'Penjualan',
+                enabled: _showPenjualan,
+                onTap: () => setState(() => _showPenjualan = !_showPenjualan),
+              ),
+              if (hasPrev) ...[
+                const SizedBox(width: 12),
+                _legendDot(
+                  const Color(0xFF94A3B8),
+                  'Periode lalu',
+                  enabled: _showPrevTrend,
+                  onTap: () => setState(() => _showPrevTrend = !_showPrevTrend),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -564,28 +852,83 @@ class _DashboardBodyState extends State<DashboardBody> {
                   ),
                 ),
                 borderData: FlBorderData(show: false),
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    maxContentWidth: 220,
+                    fitInsideHorizontally: true,
+                    getTooltipItems: (spots) {
+                      final fmt = NumberFormat('#,##0.##', 'id_ID');
+                      final date =
+                          trend[spots.first.x.toInt().clamp(
+                                0,
+                                trend.length - 1,
+                              )]
+                              .date;
+                      final dateText = DateFormat(
+                        'd MMM yyyy',
+                        'id_ID',
+                      ).format(date);
+                      return [
+                        for (final (index, spot) in spots.indexed)
+                          LineTooltipItem(
+                            '${index == 0 ? '$dateText\n' : ''}'
+                            '${spot.barIndex < seriesLabels.length ? seriesLabels[spot.barIndex] : ''}: ${fmt.format(spot.y)}',
+                            const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ];
+                    },
+                  ),
+                ),
                 lineBarsData: [
-                  LineChartBarData(
-                    spots: spotsProduksi,
-                    isCurved: true,
-                    preventCurveOverShooting: true,
-                    color: kProductionPrimary,
-                    barWidth: 2.5,
-                    dotData: FlDotData(show: trend.length <= 14),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      color: kProductionPrimary.withValues(alpha: 0.08),
+                  if (_showProduksi)
+                    LineChartBarData(
+                      spots: spotsProduksi,
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: kProductionPrimary,
+                      barWidth: 2.5,
+                      dotData: FlDotData(show: trend.length <= 14),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        color: kProductionPrimary.withValues(alpha: 0.08),
+                      ),
                     ),
-                  ),
-                  LineChartBarData(
-                    spots: spotsPenjualan,
-                    isCurved: true,
-                    preventCurveOverShooting: true,
-                    color: kProductionOutput,
-                    barWidth: 2.5,
-                    dotData: FlDotData(show: trend.length <= 14),
-                    belowBarData: BarAreaData(show: false),
-                  ),
+                  if (_showPenjualan)
+                    LineChartBarData(
+                      spots: spotsPenjualan,
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: kProductionOutput,
+                      barWidth: 2.5,
+                      dotData: FlDotData(show: trend.length <= 14),
+                      belowBarData: BarAreaData(show: false),
+                    ),
+                  if (_showPrevTrend && hasPrev)
+                    LineChartBarData(
+                      spots: spotsPrevProduksi,
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: const Color(0xFF94A3B8),
+                      barWidth: 1.5,
+                      dashArray: [6, 4],
+                      dotData: FlDotData(show: false),
+                      belowBarData: BarAreaData(show: false),
+                    ),
+                  if (_showPrevTrend && hasPrev)
+                    LineChartBarData(
+                      spots: spotsPrevPenjualan,
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: const Color(0xFF64748B),
+                      barWidth: 1.5,
+                      dashArray: [6, 4],
+                      dotData: FlDotData(show: false),
+                      belowBarData: BarAreaData(show: false),
+                    ),
                 ],
               ),
             ),
@@ -597,41 +940,76 @@ class _DashboardBodyState extends State<DashboardBody> {
 
   Widget _activityRow(DashHome home, bool wide) {
     final cards = [
-      for (final item in home.activity) _activityCard(item, _load),
+      for (final item in home.activity)
+        _activityCard(item, _load, onTap: _opener(_activityTarget(item))),
     ];
-    if (!wide || cards.length < 2) {
-      return Column(
-        children: [
-          for (var i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            cards[i],
-          ],
+    final perRow = wide ? 3 : 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var start = 0; start < cards.length; start += perRow) ...[
+          if (start > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (
+                  var i = start;
+                  i < math.min(start + perRow, cards.length);
+                  i++
+                ) ...[
+                  Expanded(child: cards[i]),
+                  if (i + 1 < math.min(start + perRow, cards.length))
+                    const SizedBox(width: 12),
+                ],
+              ],
+            ),
+          ),
         ],
-      );
-    }
-    final row = <Widget>[];
-    for (var i = 0; i < cards.length; i++) {
-      if (i > 0) row.add(const SizedBox(width: 12));
-      row.add(Expanded(child: cards[i]));
-    }
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: row);
+      ],
+    );
   }
 
-  Widget _legendDot(Color color, String label) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget _legendDot(
+    Color color,
+    String label, {
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    final effectiveColor = enabled ? color : const Color(0xFFCBD5E1);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: effectiveColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: enabled
+                    ? const Color(0xFF475569)
+                    : const Color(0xFF94A3B8),
+                decoration: enabled ? null : TextDecoration.lineThrough,
+                decorationColor: const Color(0xFF94A3B8),
+              ),
+            ),
+          ],
+        ),
       ),
-      const SizedBox(width: 5),
-      Text(
-        label,
-        style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
-      ),
-    ],
-  );
+    );
+  }
 
   static Widget _gridLabel(double value, TitleMeta _) => Text(
     NumberFormat.compact(locale: 'id_ID').format(value),
@@ -650,7 +1028,11 @@ double dashNiceStep(double raw) {
   return (10 * magnitude).toDouble();
 }
 
-Widget _activityCard(DashActivityItem item, VoidCallback onRetry) {
+Widget _activityCard(
+  DashActivityItem item,
+  VoidCallback onRetry, {
+  VoidCallback? onTap,
+}) {
   if (item.error.isNotEmpty) {
     return DashCard(
       child: Row(
@@ -674,7 +1056,7 @@ Widget _activityCard(DashActivityItem item, VoidCallback onRetry) {
   }
   final isBs = item.key == 'bongkar_susun';
   final value = item.value;
-  return DashCard(
+  final card = DashCard(
     child: Row(
       children: [
         DashIconBadge(
@@ -712,7 +1094,24 @@ Widget _activityCard(DashActivityItem item, VoidCallback onRetry) {
             ],
           ),
         ),
+        if (onTap != null) ...[
+          const SizedBox(width: 4),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: Color(0xFF94A3B8),
+          ),
+        ],
       ],
+    ),
+  );
+  if (onTap == null) return card;
+  return Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(kProductionRadius),
+      child: card,
     ),
   );
 }

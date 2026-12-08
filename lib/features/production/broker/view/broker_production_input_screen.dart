@@ -21,6 +21,7 @@ import '../../shared/widgets/save_button_with_badge.dart';
 import '../model/broker_inputs_model.dart';
 
 import 'package:pps_tablet/features/production/shared/shared.dart';
+import '../../shared/widgets/schedule_pull.dart';
 import '../widgets/broker_lookup_label_dialog.dart';
 import '../widgets/broker_lookup_label_partial_dialog.dart';
 import '../../../label/broker/widgets/broker_form_dialog.dart';
@@ -56,7 +57,8 @@ class BrokerProductionInputScreen extends StatefulWidget {
       _BrokerProductionInputScreenState();
 }
 
-class _BrokerProductionInputScreenState extends State<BrokerProductionInputScreen>
+class _BrokerProductionInputScreenState
+    extends State<BrokerProductionInputScreen>
     with
         ProductionOutputMultiSelectMixin<BrokerProductionInputScreen>,
         ProductionInputMultiSelectMixin<BrokerProductionInputScreen> {
@@ -649,9 +651,16 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
     // DEBUG LOG
     final dbgTab = _tabForLookupResult(res);
     final dbgRow = res.data.isNotEmpty ? res.data.first : <String, dynamic>{};
-    final dbgPrefix = code.trim().length >= 2 ? code.trim().substring(0, 2).toUpperCase() : '??';
-    final dbgIdJenis = dbgRow['IdJenis'] ?? dbgRow['idJenis'] ?? dbgRow['JenisId'] ?? dbgRow['jenisId'];
-    final dbgNamaJenis = dbgRow['NamaJenis'] ?? dbgRow['namaJenis'] ?? dbgRow['Jenis'] ?? '-';
+    final dbgPrefix = code.trim().length >= 2
+        ? code.trim().substring(0, 2).toUpperCase()
+        : '??';
+    final dbgIdJenis =
+        dbgRow['IdJenis'] ??
+        dbgRow['idJenis'] ??
+        dbgRow['JenisId'] ??
+        dbgRow['jenisId'];
+    final dbgNamaJenis =
+        dbgRow['NamaJenis'] ?? dbgRow['namaJenis'] ?? dbgRow['Jenis'] ?? '-';
     debugPrint('=== BROKER SCAN DEBUG ===');
     debugPrint('  code       : $code');
     debugPrint('  prefix     : $dbgPrefix');
@@ -660,8 +669,12 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
     debugPrint('  namaJenis  : $dbgNamaJenis');
     debugPrint('  rawKeys    : ${dbgRow.keys.toList()}');
     debugPrint('  allowedKat : $_allowedInputKategori');
-    debugPrint('  isTabAllow : ${dbgTab != null ? _isTabAllowed(dbgTab) : 'tab=null'}');
-    debugPrint('  formulaOut : ${_formulaOutputs.map((o) => '(id=${o.idJenis}, nama=${o.namaJenis})').toList()}');
+    debugPrint(
+      '  isTabAllow : ${dbgTab != null ? _isTabAllowed(dbgTab) : 'tab=null'}',
+    );
+    debugPrint(
+      '  formulaOut : ${_formulaOutputs.map((o) => '(id=${o.idJenis}, nama=${o.namaJenis})').toList()}',
+    );
     debugPrint('=========================');
 
     // Validasi kategori + jenis terhadap formula (jika sudah dimuat)
@@ -688,8 +701,13 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
               .where((f) => f.prefixLabel.toUpperCase() == scanPrefix)
               .map((f) => f.inputId)
               .toSet();
-          if (allowedInputIds.isNotEmpty && !allowedInputIds.contains(idJenis)) {
-            final namaJenis = firstRow['namaJenis'] ?? firstRow['NamaJenis'] ?? firstRow['Jenis'] ?? 'tidak diketahui';
+          if (allowedInputIds.isNotEmpty &&
+              !allowedInputIds.contains(idJenis)) {
+            final namaJenis =
+                firstRow['namaJenis'] ??
+                firstRow['NamaJenis'] ??
+                firstRow['Jenis'] ??
+                'tidak diketahui';
             return 'Jenis "$namaJenis" tidak terdaftar dalam formula produksi ini.';
           }
         }
@@ -995,9 +1013,8 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
         code: code,
         pdfUrl: ApiConstants.brokerLabelPdf(code),
         feature: 'broker',
-        markAsPrinted: () => BrokerRepository(api: ApiClient()).markAsPrinted(
-          code,
-        ),
+        markAsPrinted: () =>
+            BrokerRepository(api: ApiClient()).markAsPrinted(code),
       );
     }
     if (item is BonggolanOutput) {
@@ -1037,7 +1054,9 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
       }
     });
     if (!mounted) return;
-    context.read<BrokerProductionInputViewModel>().loadOutputs(widget.noProduksi);
+    context.read<BrokerProductionInputViewModel>().loadOutputs(
+      widget.noProduksi,
+    );
     if (r.failed == 0) {
       _showSnack(
         '✅ ${r.deleted} label output berhasil dihapus',
@@ -1059,9 +1078,7 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
   }
 
   Widget _outputSelectionBar(List<Object> currentOutputs) {
-    final total = currentOutputs
-        .where((o) => _outputCode(o) != null)
-        .length;
+    final total = currentOutputs.where((o) => _outputCode(o) != null).length;
     final allSelected = total > 0 && selectedOutputCount >= total;
     return ProductionOutputSelectionBar(
       accentColor: _kBrokerOutput,
@@ -1300,45 +1317,46 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
                                         : bonggolanOutputs,
                                   )
                                 else
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          selectedOutputSummary,
-                                          const SizedBox(height: 10),
-                                          _OutputGrandTotalBar(
-                                            totalLabel: totalLabel,
-                                            totalSak: totalSakBroker,
-                                            totalBerat:
-                                                totalBeratBroker +
-                                                totalBeratBonggolan,
-                                          ),
-                                        ],
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            selectedOutputSummary,
+                                            const SizedBox(height: 10),
+                                            _OutputGrandTotalBar(
+                                              totalLabel: totalLabel,
+                                              totalSak: totalSakBroker,
+                                              totalBerat:
+                                                  totalBeratBroker +
+                                                  totalBeratBonggolan,
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    FloatingActionButton(
-                                      heroTag: 'fab_add_broker_output',
-                                      mini: true,
-                                      backgroundColor:
-                                          (_header == null ||
-                                              _isLockedOrComplete)
-                                          ? Colors.grey.shade300
-                                          : _kBrokerOutput,
-                                      foregroundColor: Colors.white,
-                                      tooltip: 'Tambah $activeOutputLabel',
-                                      onPressed:
-                                          (_header == null ||
-                                              _isLockedOrComplete)
-                                          ? null
-                                          : onAddOutput,
-                                      child: const Icon(Icons.add),
-                                    ),
-                                  ],
-                                ),
+                                      const SizedBox(width: 10),
+                                      FloatingActionButton(
+                                        heroTag: 'fab_add_broker_output',
+                                        mini: true,
+                                        backgroundColor:
+                                            (_header == null ||
+                                                _isLockedOrComplete)
+                                            ? Colors.grey.shade300
+                                            : _kBrokerOutput,
+                                        foregroundColor: Colors.white,
+                                        tooltip: 'Tambah $activeOutputLabel',
+                                        onPressed:
+                                            (_header == null ||
+                                                _isLockedOrComplete)
+                                            ? null
+                                            : onAddOutput,
+                                        child: const Icon(Icons.add),
+                                      ),
+                                    ],
+                                  ),
                               ],
                             ),
                           ),
@@ -1873,9 +1891,7 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
                   // noGilinganPartial — grouping key (entry.key) tetap
                   // dipakai untuk matching/delete temp item.
                   final displaySubtitle = entry.value.isNotEmpty
-                      ? ((entry.value.first.noGilingan ?? '')
-                                .trim()
-                                .isNotEmpty
+                      ? ((entry.value.first.noGilingan ?? '').trim().isNotEmpty
                             ? entry.value.first.noGilingan!.trim()
                             : entry.key)
                       : entry.key;
@@ -2396,11 +2412,15 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
                           vm.loadOutputs(widget.noProduksi);
                           _showSnack('Data di-refresh');
                         },
-                        showGantiRiwayat: _header?.tglProduksi != null &&
+                        showGantiRiwayat:
+                            _header?.tglProduksi != null &&
                             _header!.tglProduksi!.year == DateTime.now().year &&
-                            _header!.tglProduksi!.month == DateTime.now().month &&
+                            _header!.tglProduksi!.month ==
+                                DateTime.now().month &&
                             _header!.tglProduksi!.day == DateTime.now().day,
                         produksiStatus: _header?.produksiStatus,
+                        onPullSchedule: (entry) =>
+                            openProductionFromSchedule(context, entry),
                         onComplete: (_header?.isComplete == true)
                             ? null
                             : _handleComplete,
@@ -2568,8 +2588,10 @@ class _BrokerProductionInputScreenState extends State<BrokerProductionInputScree
                                                   _activeInputGroups(
                                                     brokerGroups: brokerGroups,
                                                     bbGroups: bbGroups,
-                                                    washingGroups: washingGroups,
-                                                    crusherGroups: crusherGroups,
+                                                    washingGroups:
+                                                        washingGroups,
+                                                    crusherGroups:
+                                                        crusherGroups,
                                                     gilinganGroups:
                                                         gilinganGroups,
                                                     mixerGroups: mixerGroups,
@@ -2842,41 +2864,45 @@ class _BrokerOutputTile extends StatelessWidget {
         onTap:
             onTap ??
             () {
-          showDialog<void>(
-            context: context,
-            builder: (_) => _BrokerOutputDetailDialog(
-              output: output,
-              onPrint: canPrint ? () => _handlePrint(context) : null,
-              onPrintQc: !canPrint
-                  ? null
-                  : () async {
-                final noBroker = (output.noBroker ?? '').trim();
-                if (noBroker.isEmpty) return;
-                final rootCtx = Navigator.of(
-                  context,
-                  rootNavigator: true,
-                ).context;
-                try {
-                  // ignore: use_build_context_synchronously
-                  await PdfPrintService(defaultSystem: 'pps').previewFromUrl(
-                    context: rootCtx,
-                    pdfUrl: Uri.parse(ApiConstants.brokerQcPdf(noBroker)),
-                    title: '$noBroker – QC',
-                  );
-                } catch (e) {
-                  if (!rootCtx.mounted) return;
-                  ScaffoldMessenger.of(rootCtx).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        e.toString().replaceFirst('Exception: ', ''),
-                      ),
-                    ),
-                  );
-                }
-              },
-            ),
-          );
-        },
+              showDialog<void>(
+                context: context,
+                builder: (_) => _BrokerOutputDetailDialog(
+                  output: output,
+                  onPrint: canPrint ? () => _handlePrint(context) : null,
+                  onPrintQc: !canPrint
+                      ? null
+                      : () async {
+                          final noBroker = (output.noBroker ?? '').trim();
+                          if (noBroker.isEmpty) return;
+                          final rootCtx = Navigator.of(
+                            context,
+                            rootNavigator: true,
+                          ).context;
+                          try {
+                            // ignore: use_build_context_synchronously
+                            await PdfPrintService(
+                              defaultSystem: 'pps',
+                            ).previewFromUrl(
+                              context: rootCtx,
+                              pdfUrl: Uri.parse(
+                                ApiConstants.brokerQcPdf(noBroker),
+                              ),
+                              title: '$noBroker – QC',
+                            );
+                          } catch (e) {
+                            if (!rootCtx.mounted) return;
+                            ScaffoldMessenger.of(rootCtx).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.toString().replaceFirst('Exception: ', ''),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                ),
+              );
+            },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Column(

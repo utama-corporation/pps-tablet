@@ -22,6 +22,7 @@ class WashingWorkspaceToolbar extends StatelessWidget {
   final VoidCallback? onUncomplete;
   final String? completeDisabledReason;
   final String? produksiStatus;
+  final ValueChanged<ScheduleEntryInfo>? onPullSchedule;
 
   const WashingWorkspaceToolbar({
     super.key,
@@ -42,6 +43,7 @@ class WashingWorkspaceToolbar extends StatelessWidget {
     this.onUncomplete,
     this.completeDisabledReason,
     this.produksiStatus,
+    this.onPullSchedule,
   });
 
   @override
@@ -65,6 +67,8 @@ class WashingWorkspaceToolbar extends StatelessWidget {
       onUncomplete: onUncomplete,
       completeDisabledReason: completeDisabledReason,
       produksiStatus: produksiStatus,
+      scheduleArea: 'washing',
+      onPullSchedule: onPullSchedule,
     );
   }
 }

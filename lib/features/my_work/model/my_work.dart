@@ -39,6 +39,12 @@ class MyWorkSummary {
 /// `myWorkRouteFor`).
 class MyWorkItem {
   final String id, no, title, subtitle, date, module;
+
+  /// Status dokumen (mis. permintaan sparepart: MENUNGGU/DISETUJUI/DITOLAK).
+  final String status;
+
+  /// No retur terkait (permintaan sparepart).
+  final String noRetur;
   final List<(String, String)> meta;
   const MyWorkItem({
     required this.id,
@@ -47,6 +53,8 @@ class MyWorkItem {
     this.subtitle = '',
     this.date = '',
     this.module = '',
+    this.status = '',
+    this.noRetur = '',
     this.meta = const [],
   });
   MyWorkItem.fromJson(Map<String, dynamic> raw)
@@ -56,6 +64,8 @@ class MyWorkItem {
       subtitle = _str(raw['subtitle']),
       date = _str(raw['date']),
       module = _str(raw['module']),
+      status = _str(raw['status']),
+      noRetur = _str(raw['noRetur']),
       meta = [
         for (final m
             in (raw['meta'] as List? ?? const [])

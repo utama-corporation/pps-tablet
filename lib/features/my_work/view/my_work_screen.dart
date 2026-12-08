@@ -6,6 +6,12 @@ import '../../../core/navigation/pps_menu_catalog.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/view/app_shell.dart';
 import '../../../core/view_model/permission_view_model.dart';
+import '../../permintaan_sparepart/model/permintaan_sparepart.dart';
+import '../../permintaan_sparepart/repository/permintaan_sparepart_repository.dart';
+import '../../permintaan_sparepart/view/permintaan_sparepart_form_dialog.dart';
+import '../../permintaan_sparepart/view/permintaan_sparepart_pdf.dart';
+import '../../../common/widgets/scoped_report_pdf_viewer_screen.dart';
+import '../../../core/network/api_error.dart';
 import '../../production/shared/widgets/production_panel_decoration.dart';
 import '../model/my_work.dart';
 import '../repository/my_work_repository.dart';
@@ -22,11 +28,19 @@ class MyWorkScreen extends StatefulWidget {
   /// Cek izin route; default = katalog menu + izin user.
   final bool Function(String route)? canOpenRoute;
 
+  /// Repository permintaan sparepart (tes); default = API.
+  final PermintaanSparepartRepository? sparepartRepository;
+
+  /// Cek izin aksi (mis. `sparepart:approve`); default = izin user.
+  final bool Function(String permission)? hasPermission;
+
   const MyWorkScreen({
     super.key,
     this.repository,
     this.onOpenRoute,
     this.canOpenRoute,
+    this.sparepartRepository,
+    this.hasPermission,
   });
 
   @override
@@ -82,6 +96,247 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
 
   void _open((String, String) target) =>
       (widget.onOpenRoute ?? _openInShell)(target.$1, target.$2);
+
+  // ---------------- permintaan sparepart ----------------
+
+  late final PermintaanSparepartRepository _sparepart =
+      widget.sparepartRepository ??
+      PermintaanSparepartRepository(api: ApiClient());
+
+  bool _can(String permission) {
+    final check = widget.hasPermission;
+    if (check != null) return check(permission);
+    try {
+      return context.read<PermissionViewModel>().can(permission);
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
+  /// Tombol aksi tambahan untuk item (retur & permintaan sparepart),
+  /// disaring per izin dan status.
+  List<MyWorkAction> _actionsFor(MyWorkItem item) {
+    final request = _can('sparepart:request');
+    final approve = _can('sparepart:approve');
+    if (item.module == 'retur') {
+      return [
+        if (request)
+          MyWorkAction(
+            key: 'sparepart-buat',
+            label: 'Buat permintaan sparepart',
+            icon: Icons.build_circle_outlined,
+            primary: true,
+            run: () => _createRequest(item.no),
+          ),
+      ];
+    }
+    if (item.module != 'permintaan-sparepart') return const [];
+    final s = item.status;
+    return [
+      if (approve && s == SparepartStatus.menunggu) ...[
+        MyWorkAction(
+          key: 'sparepart-setujui',
+          label: 'Setujui',
+          icon: Icons.check_circle_outline,
+          primary: true,
+          run: () => _approve(item.no),
+        ),
+        MyWorkAction(
+          key: 'sparepart-tolak',
+          label: 'Tolak',
+          icon: Icons.cancel_outlined,
+          run: () => _reject(item.no),
+        ),
+      ],
+      if (approve && s == SparepartStatus.disetujui)
+        MyWorkAction(
+          key: 'sparepart-serahkan',
+          label: 'Serahkan barang',
+          icon: Icons.handshake_outlined,
+          primary: true,
+          run: () => _handOver(item.no),
+        ),
+      if (request &&
+          (s == SparepartStatus.ditolak || s == SparepartStatus.menunggu))
+        MyWorkAction(
+          key: 'sparepart-perbaiki',
+          label: s == SparepartStatus.ditolak ? 'Perbaiki & kirim ulang' : 'Ubah',
+          icon: Icons.edit_outlined,
+          primary: s == SparepartStatus.ditolak,
+          run: () => _editRequest(item.no),
+        ),
+      MyWorkAction(
+        key: 'sparepart-cetak',
+        label: 'Cetak form',
+        icon: Icons.print_outlined,
+        run: () => _print(item.no),
+      ),
+    ];
+  }
+
+  void _toast(String msg) =>
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+
+  /// Jalankan aksi server, beri tahu hasilnya, lalu muat ulang My Work.
+  Future<PermintaanSparepart?> _act(
+    Future<PermintaanSparepart> Function() call,
+    String done,
+  ) async {
+    try {
+      final p = await call();
+      if (!mounted) return p;
+      _toast('${p.noPermintaan} $done');
+      await _vm.load();
+      return p;
+    } catch (e) {
+      if (mounted) _toast(apiErrorMessage(e));
+      return null;
+    }
+  }
+
+  Future<void> _afterSaved(PermintaanSparepart? saved, String done) async {
+    if (saved == null || !mounted) return;
+    _toast('${saved.noPermintaan} $done');
+    await _vm.load();
+    if (mounted) await _showPdf(saved);
+  }
+
+  Future<void> _createRequest(String noRetur) async {
+    final saved = await PermintaanSparepartFormDialog.show(
+      context,
+      repository: _sparepart,
+      noRetur: noRetur,
+    );
+    await _afterSaved(saved, 'dibuat, menunggu approval');
+  }
+
+  Future<void> _editRequest(String no) async {
+    try {
+      final current = await _sparepart.detail(no);
+      if (!mounted) return;
+      final saved = await PermintaanSparepartFormDialog.show(
+        context,
+        repository: _sparepart,
+        noRetur: current.noRetur,
+        existing: current,
+      );
+      await _afterSaved(saved, 'dikirim ulang');
+    } catch (e) {
+      if (mounted) _toast(apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _approve(String no) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Setujui permintaan?'),
+        content: Text('Permintaan $no disetujui dan siap diserahkan.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(d).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const ValueKey('sparepart-setujui-ok'),
+            onPressed: () => Navigator.of(d).pop(true),
+            child: const Text('Setujui'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _act(() => _sparepart.approve(no), 'disetujui');
+  }
+
+  Future<void> _reject(String no) async {
+    final note = await _askText(
+      title: 'Tolak $no',
+      label: 'Alasan ditolak',
+      confirm: 'Tolak',
+      fieldKey: 'sparepart-catatan',
+    );
+    if (note != null) {
+      await _act(() => _sparepart.reject(no, note), 'ditolak');
+    }
+  }
+
+  Future<void> _handOver(String no) async {
+    final name = await _askText(
+      title: 'Serahkan barang $no',
+      label: 'Nama penerima',
+      confirm: 'Sudah diserahkan',
+      fieldKey: 'sparepart-penerima',
+      maxLength: 100,
+    );
+    if (name != null) {
+      await _act(() => _sparepart.serahkan(no, name), 'sudah diserahkan');
+    }
+  }
+
+  Future<void> _print(String no) async {
+    try {
+      await _showPdf(await _sparepart.detail(no));
+    } catch (e) {
+      if (mounted) _toast(apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _showPdf(PermintaanSparepart p) async {
+    final bytes = await buildPermintaanSparepartPdf(p);
+    if (!mounted) return;
+    await ScopedReportPdfViewerScreen.push(
+      context: context,
+      title: p.noPermintaan,
+      subtitle: 'Permintaan Sparepart',
+      pdfBytes: bytes,
+    );
+  }
+
+  /// Dialog isian teks wajib; null bila dibatalkan.
+  Future<String?> _askText({
+    required String title,
+    required String label,
+    required String confirm,
+    required String fieldKey,
+    int maxLength = 500,
+  }) {
+    final ctrl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setState) => AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 420,
+            child: TextField(
+              key: ValueKey(fieldKey),
+              controller: ctrl,
+              autofocus: true,
+              maxLength: maxLength,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: label,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(d).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              key: ValueKey('$fieldKey-ok'),
+              onPressed: ctrl.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(d).pop(ctrl.text.trim()),
+              child: Text(confirm),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -341,6 +596,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
               item: item,
               target: _target(item),
               onOpen: _open,
+              actions: _actionsFor(item),
             ),
     );
   }
@@ -358,6 +614,13 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
             Navigator.of(sheet).pop();
             _open(t);
           },
+          actions: [
+            for (final a in _actionsFor(item))
+              a.copyWithRun(() {
+                Navigator.of(sheet).pop();
+                return a.run();
+              }),
+          ],
         ),
       ),
     );
@@ -381,6 +644,7 @@ String myWorkQueueShortLabel(MyWorkQueue q) => switch (q.key) {
   'stock_opname' => 'Stock opname',
   'spk_open' => 'SPK open',
   'retur_diganti' => 'Retur diganti',
+  'permintaan_sparepart' => 'Permintaan sparepart',
   _ => q.label,
 };
 
@@ -390,6 +654,7 @@ String _queueHint(String key) => switch (key) {
   'stock_opname' => 'Sesi belum ditutup',
   'spk_open' => 'Status masih OPEN',
   'retur_diganti' => 'Belum selesai dipickup',
+  'permintaan_sparepart' => 'Approval & serah terima',
   _ => '',
 };
 
@@ -399,6 +664,7 @@ IconData _queueIcon(String key) => switch (key) {
   'stock_opname' => Icons.fact_check_outlined,
   'spk_open' => Icons.assignment_outlined,
   'retur_diganti' => Icons.assignment_return_outlined,
+  'permintaan_sparepart' => Icons.build_circle_outlined,
   _ => Icons.checklist_rounded,
 };
 
@@ -568,14 +834,39 @@ class _ItemTile extends StatelessWidget {
   }
 }
 
+/// Aksi tambahan di panel detail item (mis. setujui permintaan sparepart).
+class MyWorkAction {
+  final String key, label;
+  final IconData icon;
+  final bool primary;
+  final Future<void> Function() run;
+  const MyWorkAction({
+    required this.key,
+    required this.label,
+    required this.icon,
+    required this.run,
+    this.primary = false,
+  });
+
+  MyWorkAction copyWithRun(Future<void> Function() run) => MyWorkAction(
+    key: key,
+    label: label,
+    icon: icon,
+    primary: primary,
+    run: run,
+  );
+}
+
 class _ItemDetail extends StatelessWidget {
   final MyWorkItem item;
   final (String, String)? target;
   final void Function((String, String) target) onOpen;
+  final List<MyWorkAction> actions;
   const _ItemDetail({
     required this.item,
     required this.target,
     required this.onOpen,
+    this.actions = const [],
   });
 
   @override
@@ -622,6 +913,20 @@ class _ItemDetail extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
+            for (final a in actions)
+              a.primary
+                  ? FilledButton.icon(
+                      key: ValueKey(a.key),
+                      onPressed: a.run,
+                      icon: Icon(a.icon, size: 18),
+                      label: Text(a.label),
+                    )
+                  : OutlinedButton.icon(
+                      key: ValueKey(a.key),
+                      onPressed: a.run,
+                      icon: Icon(a.icon, size: 18),
+                      label: Text(a.label),
+                    ),
             if (t != null)
               FilledButton.icon(
                 key: const ValueKey('my-work-open'),

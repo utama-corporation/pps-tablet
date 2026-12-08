@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../../shared/widgets/schedule_pull.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../common/widgets/error_status_dialog.dart';
@@ -55,11 +56,13 @@ class _BrokerProductionMesinScreenState
   BrokerMesinInfo? _selectedMesinInfo;
   bool _isRiwayatExpanded = false;
   int _sidebarTab = 0; // 0 = Riwayat Produksi, 1 = Stok Item
+  Map<int, ScheduleEntryInfo> _scheduleByMachine = const {};
 
   @override
   void initState() {
     super.initState();
     _loadMesin();
+    _loadScheduleBadges();
     _loadProduksiPage();
     _produksiScrollCtl.addListener(_onProduksiScroll);
   }
@@ -73,6 +76,12 @@ class _BrokerProductionMesinScreenState
   Future<void> _loadMesin() async {
     final future = _prodRepo.fetchBrokerMesin();
     if (mounted) setState(() => _mesinFuture = future);
+  }
+
+  Future<void> _loadScheduleBadges() async {
+    final map = await fetchTodayScheduleByMachine('broker');
+    if (!mounted) return;
+    setState(() => _scheduleByMachine = map);
   }
 
   void _onProduksiScroll() {
@@ -146,6 +155,8 @@ class _BrokerProductionMesinScreenState
   static MesinCardData _toMesinCardData(
     BrokerMesinInfo mesin, {
     VoidCallback? onQcTap,
+    ScheduleEntryInfo? schedule,
+    VoidCallback? onScheduleTap,
   }) {
     String? shiftTimeText;
     if (mesin.hasProduction) {
@@ -164,6 +175,10 @@ class _BrokerProductionMesinScreenState
           ? mesin.produksiList.first.outputJenisNama
           : null,
       onQcTap: onQcTap,
+      scheduleText: schedule == null
+          ? null
+          : '${schedule.spk} · ${schedule.timeRange}',
+      onScheduleTap: onScheduleTap,
     );
   }
 
@@ -412,12 +427,22 @@ class _BrokerProductionMesinScreenState
                               itemCount: allMesin.length,
                               itemBuilder: (context, index) {
                                 final mesin = allMesin[index];
+                                final scheduleEntry = mesin.hasProduction
+                                    ? null
+                                    : _scheduleByMachine[mesin.idMesin];
                                 return ProductionMesinCard(
                                   data: _toMesinCardData(
                                     mesin,
                                     onQcTap: mesin.hasProduction
                                         ? () => _openQcDialog(mesin)
                                         : null,
+                                    schedule: scheduleEntry,
+                                    onScheduleTap: scheduleEntry == null
+                                        ? null
+                                        : () => openProductionFromSchedule(
+                                            context,
+                                            scheduleEntry,
+                                          ),
                                   ),
                                   onTap: () => _onMesinTap(mesin),
                                   onLongPress: mesin.hasProduction

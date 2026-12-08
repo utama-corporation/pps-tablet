@@ -31,6 +31,7 @@ export 'widgets/production_shift_timeline_dialog.dart';
 export 'widgets/production_ganti_produksi_dialog.dart';
 export 'widgets/production_timeline_factories.dart';
 export 'widgets/production_workspace_toolbar.dart';
+export 'widgets/production_schedule_strip.dart';
 export 'widgets/production_flow_helpers.dart';
 export 'widgets/production_pcs_input_dialog.dart';
 export 'widgets/production_scan_label_dialog.dart';
