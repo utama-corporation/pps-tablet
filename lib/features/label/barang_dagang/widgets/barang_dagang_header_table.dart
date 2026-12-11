@@ -157,7 +157,7 @@ class BarangDagangHeaderTable extends StatelessWidget {
         cellAlignment: Alignment.center,
         cellBuilder: (context, item, rowState) {
           return Text(
-            _formatBlokLokasi(item.blok, item.idLokasi),
+            item.lokasiDisplay,
             style: TextStyle(fontSize: 14, color: rowState.textColor),
             softWrap: true,
           );
@@ -178,14 +178,4 @@ class BarangDagangHeaderTable extends StatelessWidget {
     ];
   }
 
-  String _formatBlokLokasi(String blok, String idLokasi) {
-    final hasBlok = blok.trim().isNotEmpty;
-    final hasLokasi = idLokasi.trim().isNotEmpty;
-
-    if (!hasBlok && !hasLokasi) {
-      return '-';
-    }
-
-    return '$blok$idLokasi';
-  }
 }

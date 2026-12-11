@@ -208,9 +208,7 @@ class _MyLokasiCard extends StatelessWidget {
     final progress = location.progress.clamp(0.0, 1.0);
     final complete =
         location.labelCount > 0 && location.scannedCount >= location.labelCount;
-    final locationName = location.isUnknown
-        ? 'Lokasi Tidak Diketahui'
-        : '${location.blok}${location.locationId}';
+    final locationName = location.kodeDisplay;
     final unit = myLokasi.categoryCode.toLowerCase() == 'furniturewip'
         ? 'pcs'
         : 'kg';

@@ -9,6 +9,9 @@ class StockOpnameLabel {
   final int? idLokasi;    // ex: 1, 2 (boleh null kalau kosong)
   final String? username; // opsional kalau server kirim
 
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); null/kosong pada backend lama.
+  final String? kodeLokasi;
+
   const StockOpnameLabel({
     required this.nomorLabel,
     required this.labelType,
@@ -17,10 +20,13 @@ class StockOpnameLabel {
     this.blok,
     this.idLokasi,
     this.username,
+    this.kodeLokasi,
   });
 
-  /// Getter tampilan gabungan lokasi
+  /// Getter tampilan lokasi: KodeLokasi bila ada, selain itu gabungan blok+id.
   String get displayLokasi {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
     if ((blok == null || blok!.isEmpty) && idLokasi == null) return '-';
     if (blok != null && idLokasi != null) return '${blok!}$idLokasi';
     if (blok != null && blok!.isNotEmpty) return blok!;
@@ -91,6 +97,9 @@ class StockOpnameLabel {
       username: _getStr(['username', 'Username'], def: '').isEmpty
           ? null
           : _getStr(['username', 'Username']),
+      kodeLokasi: _getStr(['KodeLokasi', 'kodeLokasi'], def: '').trim().isEmpty
+          ? null
+          : _getStr(['KodeLokasi', 'kodeLokasi']).trim(),
     );
   }
 
@@ -102,6 +111,7 @@ class StockOpnameLabel {
     // kirim blok & idLokasi konsisten ke backend; kosong = null
     'Blok': blok ?? '',
     'IdLokasi': idLokasi ?? 0,
+    'KodeLokasi': kodeLokasi ?? '',
     if (username != null) 'Username': username,
   };
 
@@ -113,6 +123,7 @@ class StockOpnameLabel {
     String? blok,
     int? idLokasi,
     String? username,
+    String? kodeLokasi,
   }) {
     return StockOpnameLabel(
       nomorLabel: nomorLabel ?? this.nomorLabel,
@@ -122,6 +133,7 @@ class StockOpnameLabel {
       blok: blok ?? this.blok,
       idLokasi: idLokasi ?? this.idLokasi,
       username: username ?? this.username,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
     );
   }
 }

@@ -30,6 +30,19 @@ class RejectHeader {
   final int isPartial;       // IsPartial (0 / 1)
   final int? idWarehouse;    // IdWarehouse (boleh null)
   final String? blok;        // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final String? idLokasi;    // IdLokasi (stringified)
 
   // Master reject
@@ -53,6 +66,7 @@ class RejectHeader {
     required this.isPartial,
     this.idWarehouse,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.namaReject,
     this.outputType,
@@ -124,6 +138,7 @@ class RejectHeader {
       idWarehouse:
       json['IdWarehouse'] != null ? _toInt(json['IdWarehouse']) : null,
       blok: json['Blok']?.toString(),
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: json['IdLokasi']?.toString(),
       namaReject: json['NamaReject']?.toString(),
       outputType: json['OutputType']?.toString(),
@@ -142,6 +157,7 @@ class RejectHeader {
     'IsPartial': isPartial,
     'IdWarehouse': idWarehouse,
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
     'NamaReject': namaReject,
     'OutputType': outputType,
@@ -159,6 +175,7 @@ class RejectHeader {
     int? isPartial,
     int? idWarehouse,
     String? blok,
+    String? kodeLokasi,
     String? idLokasi,
     String? namaReject,
     String? outputType,
@@ -175,6 +192,7 @@ class RejectHeader {
       isPartial: isPartial ?? this.isPartial,
       idWarehouse: idWarehouse ?? this.idWarehouse,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       namaReject: namaReject ?? this.namaReject,
       outputType: outputType ?? this.outputType,

@@ -21,12 +21,16 @@ class BarcodeQrScanStockOpnameScreen extends StatefulWidget {
   final int idLokasi;
   final String? blok;
 
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); kosong → fallback blok+id.
+  final String kodeLokasi;
+
   const BarcodeQrScanStockOpnameScreen({
     Key? key,
     required this.noSO,
     required this.selectedFilter,
     required this.idLokasi,
     required this.blok,
+    this.kodeLokasi = '',
   }) : super(key: key);
 
   @override
@@ -405,9 +409,11 @@ class _BarcodeQrScanStockOpnameScreenState
     final scanAreaSize = (screen.width * 0.82).clamp(260.0, screen.width - 28);
     final count = context.read<StockOpnameDetailViewModel>().totalData;
 
-    final lokasiTitle = widget.blok == null || widget.blok!.isEmpty
-        ? 'Lokasi ${widget.idLokasi}'
-        : 'Lokasi ${widget.blok}${widget.idLokasi}';
+    final lokasiTitle = widget.kodeLokasi.trim().isNotEmpty
+        ? 'Lokasi ${widget.kodeLokasi.trim()}'
+        : (widget.blok == null || widget.blok!.isEmpty
+            ? 'Lokasi ${widget.idLokasi}'
+            : 'Lokasi ${widget.blok}${widget.idLokasi}');
 
     return Scaffold(
       extendBodyBehindAppBar: true,

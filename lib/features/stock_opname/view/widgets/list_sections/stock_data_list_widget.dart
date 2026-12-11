@@ -300,6 +300,7 @@ class _StockDataListWidgetState extends State<StockDataListWidget> {
                       berat: label.berat,
                       blok: label.blok,
                       idLokasi: label.idLokasi,
+                      kodeLokasi: label.kodeLokasi,
                       isReference: true,
                     ),
                   ),

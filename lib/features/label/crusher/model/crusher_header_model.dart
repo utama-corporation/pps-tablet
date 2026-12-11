@@ -28,6 +28,19 @@ class CrusherHeader {
   final int idWarehouse; // IdWarehouse
   final String? namaWarehouse; // NamaWarehouse (join)
   final String? blok; // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final String? idLokasi; // IdLokasi (stringified)
   final double? berat; // Berat
   final String statusText; // PASS/HOLD
@@ -52,6 +65,7 @@ class CrusherHeader {
     required this.idWarehouse,
     this.namaWarehouse,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.berat,
     this.statusText = '',
@@ -89,6 +103,7 @@ class CrusherHeader {
       idWarehouse: _toInt(json['IdWarehouse']),
       namaWarehouse: json['NamaWarehouse'],
       blok: json['Blok'],
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: json['IdLokasi']?.toString(),
       berat: _toDouble(json['Berat']),
       statusText: (json['StatusText'] ?? '').toString(),
@@ -110,6 +125,7 @@ class CrusherHeader {
     'IdWarehouse': idWarehouse,
     'NamaWarehouse': namaWarehouse,
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
     'Berat': berat,
     'StatusText': statusText,
@@ -130,6 +146,7 @@ class CrusherHeader {
     int? idWarehouse,
     String? namaWarehouse,
     String? blok,
+    String? kodeLokasi,
     String? idLokasi,
     double? berat,
     String? statusText,
@@ -147,6 +164,7 @@ class CrusherHeader {
       idWarehouse: idWarehouse ?? this.idWarehouse,
       namaWarehouse: namaWarehouse ?? this.namaWarehouse,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       berat: berat ?? this.berat,
       statusText: statusText ?? this.statusText,

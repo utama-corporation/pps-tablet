@@ -305,6 +305,7 @@ class _ScanResultListWidgetState extends State<ScanResultListWidget> {
                       berat: label.berat,
                       blok: label.blok,            // <— baru
                       idLokasi: label.idLokasi,    // <— baru (int?)
+                      kodeLokasi: label.kodeLokasi,
                       username: label.username,
                       isReference: false,
                     )

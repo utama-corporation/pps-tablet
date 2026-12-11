@@ -6,6 +6,7 @@ import '../model/so_v2_blok_page.dart';
 import '../model/so_v2_complete_summary.dart';
 import '../model/so_v2_generate_preview.dart';
 import '../model/so_v2_kategori.dart';
+import '../model/so_v2_lokasi.dart';
 import '../model/so_v2_lokasi_page.dart';
 import '../model/so_v2_label_page.dart';
 import '../model/so_v2_riwayat_sesi.dart';
@@ -133,7 +134,55 @@ class SoV2Repository {
     );
     final data = body['data'] as Map<String, dynamic>?;
     if (data == null) throw Exception('Response tidak mengandung data');
-    return SoV2LokasiPage.fromJson(data);
+    final page = SoV2LokasiPage.fromJson(data);
+    // Endpoint SO v2 belum mengirim idLokasiInduk; lengkapi dari master
+    // Mapping (blok yang sama) supaya hierarki induk→sublokasi bisa
+    // ditampilkan. Kegagalan di sini diam-diam = daftar tetap datar
+    // seperti sebelumnya. Bila backend kelak mengirim field-nya sendiri,
+    // nilai dari backend yang dipakai (lihat [withSoV2LokasiInduk]).
+    if (blok != kSoV2UnknownBlok &&
+        page.data.any((l) => l.idLokasiInduk == null)) {
+      final enriched = withSoV2LokasiInduk(
+        page.data,
+        await _fetchIndukMap(blok),
+      );
+      if (!identical(enriched, page.data)) {
+        return SoV2LokasiPage(
+          stockOpnameNo: page.stockOpnameNo,
+          categoryCode: page.categoryCode,
+          categoryName: page.categoryName,
+          isComplete: page.isComplete,
+          blok: page.blok,
+          data: enriched,
+          totalRecords: page.totalRecords,
+        );
+      }
+    }
+    return page;
+  }
+
+  /// Peta IdLokasi → IdLokasiInduk dari master Mapping untuk satu blok.
+  /// Mengembalikan map kosong bila endpoint gagal/tidak berizin —
+  /// pemanggil cukup menampilkan daftar datar seperti sebelumnya.
+  Future<Map<int, int>> _fetchIndukMap(String blok) async {
+    try {
+      final body = await _api.getJson(
+        '/api/mapping/lokasi',
+        query: {'blok': blok},
+      );
+      final data = body['data'];
+      if (data is! List) return {};
+      final map = <int, int>{};
+      for (final e in data) {
+        final j = Map<String, dynamic>.from(e as Map);
+        final id = (j['IdLokasi'] as num?)?.toInt();
+        final induk = (j['IdLokasiInduk'] as num?)?.toInt();
+        if (id != null && induk != null) map[id] = induk;
+      }
+      return map;
+    } catch (_) {
+      return {};
+    }
   }
 
   Future<SoV2LabelPage> fetchLabelPage({

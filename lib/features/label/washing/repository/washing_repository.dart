@@ -4,6 +4,7 @@ import 'package:pps_tablet/core/utils/date_formatter.dart';
 import '../../../../core/network/endpoints.dart';
 import '../../../../core/services/token_storage.dart';
 import '../model/washing_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 import '../model/washing_detail_model.dart';
 
 class WashingRepository {
@@ -41,12 +42,19 @@ class WashingRepository {
       final List<WashingHeader> items = data
           .map((e) => WashingHeader.fromJson(e))
           .toList();
+      final enrichedItems = await KodeLokasiEnricher().enrich<WashingHeader>(
+        items,
+        blokOf: (h) => h.blok,
+        idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+        hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+        withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+      );
 
       // meta bisa beda tergantung API kamu, cek apakah body sudah ada
       final meta = body['meta'] ?? {};
 
       return {
-        "items": items,
+        "items": enrichedItems,
         "page": meta['page'] ?? page,
         "limit": meta['limit'] ?? limit,
         "total": meta['total'] ?? items.length,

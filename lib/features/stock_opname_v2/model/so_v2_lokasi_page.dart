@@ -20,9 +20,13 @@ class SoV2LokasiPage {
   });
 
   factory SoV2LokasiPage.fromJson(Map<String, dynamic> json) {
-    final items = (json['data'] as List? ?? [])
-        .map((e) => SoV2Lokasi.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
+    final pageBlok = json['blok']?.toString() ?? '';
+    final items = (json['data'] as List? ?? []).map((e) {
+      final itemJson = Map<String, dynamic>.from(e as Map);
+      // Item lokasi tidak selalu membawa blok sendiri — lengkapi dari level page.
+      itemJson['blok'] ??= pageBlok;
+      return SoV2Lokasi.fromJson(itemJson);
+    }).toList();
     return SoV2LokasiPage(
       stockOpnameNo: json['stockOpnameNo']?.toString() ?? '',
       categoryCode: json['categoryCode']?.toString() ?? '',

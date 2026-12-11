@@ -5,6 +5,7 @@ import 'package:pps_tablet/core/utils/date_formatter.dart';
 import '../../../../core/network/endpoints.dart';
 import '../../../../core/services/token_storage.dart';
 import '../model/mixer_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 import '../model/mixer_detail_model.dart';
 import '../model/mixer_partial_model.dart';
 
@@ -45,6 +46,13 @@ class MixerRepository {
       final List<MixerHeader> items = data
           .map((e) => MixerHeader.fromJson(e as Map<String, dynamic>))
           .toList();
+      final enrichedItems = await KodeLokasiEnricher().enrich<MixerHeader>(
+        items,
+        blokOf: (h) => h.blok,
+        idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+        hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+        withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+      );
 
       final meta = body['meta'] as Map<String, dynamic>? ?? const {};
       final int total = (meta['total'] is num)
@@ -57,7 +65,7 @@ class MixerRepository {
           : 1;
 
       return {
-        "items": items,
+        "items": enrichedItems,
         "page": pageOut,
         "limit": limitOut,
         "total": total,

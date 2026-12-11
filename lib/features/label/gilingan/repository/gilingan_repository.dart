@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../../../core/network/endpoints.dart';
 import '../../../../core/services/token_storage.dart';
 import '../model/gilingan_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 import '../model/gilingan_partial_model.dart';
 
 class GilinganRepository {
@@ -60,10 +61,17 @@ class GilinganRepository {
       final items = raw
           .map((e) => GilinganHeader.fromJson(e as Map<String, dynamic>))
           .toList();
+      final enrichedItems = await KodeLokasiEnricher().enrich<GilinganHeader>(
+        items,
+        blokOf: (h) => h.blok,
+        idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+        hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+        withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+      );
 
       final meta = (body['meta'] as Map<String, dynamic>?) ?? const {};
       return {
-        'items': items,
+        'items': enrichedItems,
         'page': meta['page'] ?? page,
         'limit': meta['limit'] ?? limit,
         'total': meta['total'] ?? items.length,

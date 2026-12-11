@@ -29,6 +29,15 @@ class SoV2LabelTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scanned = row.isScanned;
     final mismatch = scanned && row.isLocationMismatch;
+    final scannedBy = (row.scannedByUsername ?? '').trim();
+    final deletedBy = (row.deletedByUsername ?? '').trim();
+    final scannedAtText = _formatScannedAt(row.scannedAt);
+    final mismatchSuffix = [
+      if (scannedBy.isNotEmpty) 'oleh $scannedBy',
+      if (scannedAtText.isNotEmpty) scannedAtText,
+      if ((row.inputSource ?? '').trim().toLowerCase() == 'manual')
+        'input manual',
+    ].join(' • ');
     final value = row.weightOrCountDisplay(weightUnit: weightUnit);
 
     final IconData icon;
@@ -96,7 +105,7 @@ class SoV2LabelTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Discan dari lokasi ${_scannedLocationLabel(row)}',
+                      'Discan dari lokasi ${_scannedLocationLabel(row)}${mismatchSuffix.isEmpty ? '' : ' • $mismatchSuffix'}',
                       style: const TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
@@ -150,15 +159,32 @@ class SoV2LabelTile extends StatelessWidget {
               ),
             ),
           ],
+          if (!scanned && deletedBy.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Padding(
+              padding: const EdgeInsets.only(left: 25),
+              child: Text(
+                'Terakhir dihapus oleh $deletedBy',
+                style: TextStyle(fontSize: 10.5, color: Colors.grey.shade500),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  String _scannedLocationLabel(SoV2LabelRow row) {
-    final blok = row.scannedBlok;
-    final locationId = row.scannedLocationId;
-    if (blok == null || locationId == null) return 'lain';
-    return '$blok$locationId';
+  String _scannedLocationLabel(SoV2LabelRow row) => row.scannedDisplay;
+
+  /// Format waktu scan "dd/MM HH:mm" dari teks ISO backend. Tanpa
+  /// konversi zona waktu: DATETIME naive SQL Server dipetakan mssql
+  /// sebagai field UTC apa adanya, jadi field hasil parse adalah jam
+  /// dinding aslinya.
+  String _formatScannedAt(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    final dt = DateTime.tryParse(raw.trim());
+    if (dt == null) return '';
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(dt.day)}/${two(dt.month)} ${two(dt.hour)}:${two(dt.minute)}';
   }
 }

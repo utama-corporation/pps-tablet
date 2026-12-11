@@ -16,6 +16,8 @@ class RowActionPopover extends StatelessWidget {
     this.editLabel = 'Ubah',
     this.deleteLabel = 'Hapus',
     this.deleteIcon = Icons.delete_outline_rounded,
+    this.onPrint,
+    this.printLabel = 'Cetak Label',
   });
 
   final String title;
@@ -30,6 +32,10 @@ class RowActionPopover extends StatelessWidget {
   final String editLabel;
   final String deleteLabel;
   final IconData deleteIcon;
+
+  /// Aksi cetak opsional — tile hanya tampil bila diisi.
+  final VoidCallback? onPrint;
+  final String printLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -147,6 +153,18 @@ class RowActionPopover extends StatelessWidget {
                 onEdit();
               },
             ),
+            if (onPrint != null) ...[
+              const Divider(height: 0, thickness: 0.8, color: border),
+              tile(
+                icon: Icons.print_outlined,
+                label: printLabel,
+                enabled: true,
+                onTap: () {
+                  onClose();
+                  onPrint!();
+                },
+              ),
+            ],
             const Divider(height: 0, thickness: 0.8, color: border),
             tile(
               icon: deleteIcon,

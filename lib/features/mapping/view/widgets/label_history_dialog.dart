@@ -96,6 +96,7 @@ class LabelHistoryDialog extends StatelessWidget {
         if (i == 0) {
           return _buildNode(
             lokasi: _lokasiLabel(
+              history.first.beforeKodeLokasi,
               history.first.beforeBlok,
               history.first.beforeIdLokasi,
             ),
@@ -107,9 +108,15 @@ class LabelHistoryDialog extends StatelessWidget {
 
         final item = history[i - 1];
         return _buildNode(
-          lokasi: _lokasiLabel(item.afterBlok, item.afterIdLokasi),
+          lokasi: _lokasiLabel(
+            item.afterKodeLokasi,
+            item.afterBlok,
+            item.afterIdLokasi,
+          ),
           caption: _formatDate(item.eventTime),
-          actor: item.actorUsername,
+          // Username kosong di backend (mis. aktor "sa") -> tampilkan actorId
+          // supaya setiap perpindahan tetap terlihat pelakunya.
+          actor: item.actorDisplay.isEmpty ? null : item.actorDisplay,
           isFirst: false,
           isLast: i == history.length,
         );
@@ -117,7 +124,10 @@ class LabelHistoryDialog extends StatelessWidget {
     );
   }
 
-  String _lokasiLabel(String blok, int? idLokasi) => '$blok${idLokasi ?? ''}';
+  String _lokasiLabel(String? kodeLokasi, String blok, int? idLokasi) {
+    final kode = (kodeLokasi ?? '').trim();
+    return kode.isNotEmpty ? kode : '$blok${idLokasi ?? ''}';
+  }
 
   String _formatDate(DateTime? dt) {
     if (dt == null) return '-';

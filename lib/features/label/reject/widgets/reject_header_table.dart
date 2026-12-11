@@ -174,7 +174,7 @@ class RejectHeaderTable extends StatelessWidget {
         cellAlignment: Alignment.center,
         cellBuilder: (context, item, rowState) {
           return Text(
-            _formatBlokLokasi(item.blok, item.idLokasi),
+            item.lokasiDisplay,
             style: TextStyle(fontSize: 14, color: rowState.textColor),
             softWrap: true,
           );
@@ -200,14 +200,4 @@ class RejectHeaderTable extends StatelessWidget {
     return v.toStringAsFixed(2);
   }
 
-  String _formatBlokLokasi(String? blok, dynamic idLokasi) {
-    final hasBlok = blok != null && blok.trim().isNotEmpty;
-    final hasLokasi = idLokasi != null && idLokasi.toString().trim().isNotEmpty;
-
-    if (!hasBlok && !hasLokasi) {
-      return '-';
-    }
-
-    return '${blok ?? ''}${idLokasi ?? ''}';
-  }
 }

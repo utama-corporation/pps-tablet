@@ -10,6 +10,9 @@ class CompactLabelCardWidget extends StatelessWidget {
   final String? blok;
   final int? idLokasi;
 
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); didahulukan dari blok+id.
+  final String? kodeLokasi;
+
   final String? username;
   final bool isReference;
 
@@ -21,16 +24,19 @@ class CompactLabelCardWidget extends StatelessWidget {
     required this.berat,
     this.blok,              // ⬅️ optional
     this.idLokasi,          // ⬅️ optional
+    this.kodeLokasi,        // ⬅️ optional
     this.username,
     required this.isReference,
   }) : super(key: key);
 
-  /// Gabungkan blok + idLokasi jadi satu label tampilan.
+  /// KodeLokasi bila ada, selain itu gabungan blok + idLokasi.
   /// - Jika dua-duanya ada -> "A10"
   /// - Hanya blok -> "A"
   /// - Hanya id -> "10"
   /// - Tidak ada -> "-"
   String get _lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
     final b = (blok ?? '').trim();
     final i = idLokasi;
     if (b.isEmpty && i == null) return '-';

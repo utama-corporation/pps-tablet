@@ -11,6 +11,7 @@ import 'widgets/list_sections/scan_result_list_widget.dart';
 import 'widgets/list_sections/section_header_widget.dart';
 import 'widgets/dialogs/summary_dialog_widget.dart';
 import '../../../common/widgets/loading_dialog.dart';
+import '../../shared/lokasi/lokasi_view_model.dart';
 
 class StockOpnameDetailScreen extends StatefulWidget {
   final String noSO;
@@ -266,6 +267,19 @@ class _StockOpnameDetailScreenState extends State<StockOpnameDetailScreen> {
       }
     }
 
+    // KodeLokasi lokasi terpilih dari daftar master lokasi (untuk header summary).
+    String? selectedKodeLokasi;
+    if (_selectedBlok != null && _selectedIdLokasi != null) {
+      for (final l in context.read<LokasiViewModel>().lokasiList) {
+        if (l.blok == _selectedBlok &&
+            int.tryParse(l.idLokasi) == _selectedIdLokasi &&
+            l.kodeLokasi.isNotEmpty) {
+          selectedKodeLokasi = l.kodeLokasi;
+          break;
+        }
+      }
+    }
+
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -285,6 +299,7 @@ class _StockOpnameDetailScreenState extends State<StockOpnameDetailScreen> {
           selectedCategory: _selectedFilter ?? 'all',
           selectedBlok: _selectedBlok,
           selectedIdLokasi: _selectedIdLokasi,
+          selectedKodeLokasi: selectedKodeLokasi,
         );
       },
     );

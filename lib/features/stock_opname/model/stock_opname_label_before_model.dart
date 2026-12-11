@@ -8,6 +8,9 @@ class StockOpnameLabelBeforeModel {
   final String? blok;    // contoh: "A", "H2", dst.
   final int? idLokasi;   // contoh: 10, 3, dst.
 
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); null/kosong pada backend lama.
+  final String? kodeLokasi;
+
   StockOpnameLabelBeforeModel({
     required this.nomorLabel,
     required this.labelType,
@@ -15,14 +18,17 @@ class StockOpnameLabelBeforeModel {
     required this.berat,
     this.blok,
     this.idLokasi,
+    this.kodeLokasi,
   });
 
-  /// Helper: gabungkan blok + id lokasi untuk ditampilkan.
+  /// Helper: KodeLokasi bila ada, selain itu gabungan blok + id lokasi.
   /// - blok & id ada  -> "A10"
   /// - hanya blok     -> "A"
   /// - hanya id       -> "10"
   /// - tidak ada      -> "-"
   String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
     final b = (blok ?? '').trim();
     final i = idLokasi;
     if (b.isEmpty && i == null) return '-';
@@ -67,6 +73,11 @@ class StockOpnameLabelBeforeModel {
       }
     }
 
+    // --- kodeLokasi (String?) ---
+    final rawKode = json['KodeLokasi'] ?? json['kodeLokasi'];
+    final kodeStr = rawKode?.toString().trim() ?? '';
+    final kodeLokasi = kodeStr.isEmpty ? null : kodeStr;
+
     return StockOpnameLabelBeforeModel(
       nomorLabel: nomorLabel,
       labelType: labelType,
@@ -74,6 +85,7 @@ class StockOpnameLabelBeforeModel {
       berat: berat,
       blok: blok,
       idLokasi: idLokasi,
+      kodeLokasi: kodeLokasi,
     );
   }
 
@@ -84,6 +96,7 @@ class StockOpnameLabelBeforeModel {
     'Berat': berat,
     'Blok': blok,
     'IdLokasi': idLokasi,
+    'KodeLokasi': kodeLokasi,
   };
 
   // ==== utils parsing aman ====

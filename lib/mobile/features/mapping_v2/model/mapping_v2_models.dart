@@ -68,6 +68,8 @@ class MappingV2Lokasi {
     required this.totalBerat,
     this.kodeLokasi = '',
     this.idLokasiInduk,
+    this.kapasitasSatuan,
+    this.kapasitasMaks,
   });
 
   final int idLokasi;
@@ -80,6 +82,10 @@ class MappingV2Lokasi {
   String get label => kodeLokasi.isNotEmpty ? kodeLokasi : '$blok$idLokasi';
   /// MstLokasi.IdLokasiInduk: induk di blok yang sama bila ini sublokasi.
   final int? idLokasiInduk;
+
+  /// Batas isi lokasi (kuota): satuan LABEL / PCS / KG; null = tanpa batasan.
+  final String? kapasitasSatuan;
+  final double? kapasitasMaks;
   final String? description;
   final bool enable;
   final List<MappingV2Jenis> jenisList;
@@ -103,6 +109,12 @@ class MappingV2Lokasi {
       idLokasiInduk: json['IdLokasiInduk'] == null
           ? null
           : _asInt(json['IdLokasiInduk']),
+      kapasitasSatuan: _kapasitasSatuanOf(
+        json['KapasitasSatuan'] ?? json['kapasitasSatuan'],
+      ),
+      kapasitasMaks: _asNullableDouble(
+        json['KapasitasMaks'] ?? json['kapasitasMaks'],
+      ),
     );
   }
 }
@@ -138,6 +150,15 @@ class MappingV2Label {
 
   bool get isPcsOnly => _pcsOnlyKategori.contains(
     kategori.toLowerCase().replaceAll(RegExp(r'[\s-]'), ''),
+  );
+
+  /// Teks jumlah untuk kartu label: mengikuti satuan label itu sendiri —
+  /// lihat [mappingV2QuantityText].
+  String get quantityDisplay => mappingV2QuantityText(
+    qty: qty,
+    berat: berat,
+    uom: namaUOM,
+    isPcsOnlyFallback: isPcsOnly,
   );
 
   factory MappingV2Label.fromJson(Map<String, dynamic> json) {
@@ -190,6 +211,7 @@ class MappingV2UpdateResult {
     required this.labelCode,
     required this.afterBlok,
     required this.afterIdLokasi,
+    this.afterKodeLokasi,
   });
 
   final String message;
@@ -198,18 +220,70 @@ class MappingV2UpdateResult {
   final String afterBlok;
   final int afterIdLokasi;
 
+  /// KodeLokasi tujuan dari backend; null pada backend lama.
+  final String? afterKodeLokasi;
+
   factory MappingV2UpdateResult.fromJson(Map<String, dynamic> json) {
     final updated = json['updated'] is Map
         ? Map<String, dynamic>.from(json['updated'] as Map)
         : <String, dynamic>{};
+    final afterKode = _asString(
+      updated['afterKodeLokasi'] ?? updated['kodeLokasi'],
+    ).trim();
     return MappingV2UpdateResult(
       message: _asString(json['message']),
       isNoChange: _asString(json['code']) == 'NO_CHANGE',
       labelCode: _asString(updated['labelCode']),
       afterBlok: _asString(updated['afterBlok']),
       afterIdLokasi: _asInt(updated['afterIdLokasi']),
+      afterKodeLokasi: afterKode.isEmpty ? null : afterKode,
     );
   }
+}
+
+/// Teks jumlah gabungan qty + berat mengikuti satuan [uom]:
+/// PCS -> qty pcs (+ kg bila ada berat); KG -> berat kg, ditambah
+/// jumlah sak bila qty > 1 (pada kategori KG, qty adalah jumlah sak —
+/// kecuali kategori seheader yang qty-nya selalu 1). Dipakai bersama
+/// kartu label, kartu lokasi, dan header grup (rollup) di Mapping mobile.
+String mappingV2QuantityText({
+  required double qty,
+  required double berat,
+  required String uom,
+  bool isPcsOnlyFallback = false,
+}) {
+  final u = uom.trim().toUpperCase();
+  final qtyText = qty > 0
+      ? '${mappingV2FormatQuantity(qty)} ${u.isEmpty ? 'pcs' : u.toLowerCase()}'
+      : '';
+  final beratText = berat > 0 ? '${mappingV2FormatQuantity(berat)} kg' : '';
+  if (u == 'PCS') {
+    if (qtyText.isNotEmpty && beratText.isNotEmpty) {
+      return '$qtyText · $beratText';
+    }
+    return qtyText.isNotEmpty ? qtyText : beratText;
+  }
+  if (u == 'KG') {
+    final sakText = qty > 1 ? '${mappingV2FormatQuantity(qty)} sak' : '';
+    if (sakText.isNotEmpty && beratText.isNotEmpty) {
+      return '$sakText · $beratText';
+    }
+    // Tanpa berat, qty pada kategori KG adalah jumlah sak — jangan
+    // sampai labelnya menjadi "xx kg" dari qtyText.
+    if (sakText.isNotEmpty) return sakText;
+    if (beratText.isNotEmpty) return beratText;
+    return qtyText;
+  }
+  if (u.isEmpty) {
+    if (isPcsOnlyFallback) return qtyText.isNotEmpty ? qtyText : beratText;
+    // Satuan tidak diketahui (mis. jenisList lokasi kosong): infer dari
+    // data — tanpa berat berarti qty adalah pcs, dengan berat berarti
+    // qty adalah sak di samping beratnya.
+    if (beratText.isEmpty) return qtyText;
+    final sakText = qty > 1 ? '${mappingV2FormatQuantity(qty)} sak' : '';
+    return sakText.isNotEmpty ? '$sakText · $beratText' : beratText;
+  }
+  return beratText.isNotEmpty ? beratText : qtyText;
 }
 
 String mappingV2FormatQuantity(dynamic value) {
@@ -220,6 +294,71 @@ String mappingV2FormatQuantity(dynamic value) {
       .toStringAsFixed(2)
       .replaceFirst(RegExp(r'0+$'), '')
       .replaceFirst(RegExp(r'\.$'), '');
+}
+
+/// Satuan kuota kapasitas yang dikenal backend; selain itu tanpa batasan.
+const kMappingV2KapasitasSatuan = ['LABEL', 'PCS', 'KG'];
+
+String? _kapasitasSatuanOf(Object? raw) {
+  final satuan = (raw ?? '').toString().trim().toUpperCase();
+  return kMappingV2KapasitasSatuan.contains(satuan) ? satuan : null;
+}
+
+double? _asNullableDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('${value ?? ''}');
+}
+
+String mappingV2KapasitasSatuanText(String satuan) => switch (satuan) {
+  'LABEL' => 'label',
+  'PCS' => 'pcs',
+  'KG' => 'kg',
+  _ => satuan.toLowerCase(),
+};
+
+/// Isi vs kuota sebuah lokasi, mis. "18 / 20 label".
+/// Null bila lokasi tanpa batasan ([MappingV2Lokasi.kapasitasSatuan] null
+/// atau maks kosong/<= 0).
+class MappingV2KapasitasInfo {
+  final String satuan;
+  final double terisi;
+  final double maks;
+
+  const MappingV2KapasitasInfo({
+    required this.satuan,
+    required this.terisi,
+    required this.maks,
+  });
+
+  double get rasio => maks <= 0 ? 0 : terisi / maks;
+  bool get penuh => terisi >= maks;
+  bool get lebih => terisi > maks;
+
+  /// 0 = aman (< 80%), 1 = hampir penuh (80–99%), 2 = penuh / lebih.
+  int get level => rasio >= 1 ? 2 : (rasio >= 0.8 ? 1 : 0);
+
+  String get text =>
+      '${mappingV2FormatQuantity(terisi)} / ${mappingV2FormatQuantity(maks)} '
+      '${mappingV2KapasitasSatuanText(satuan)}';
+}
+
+/// Kuota [lokasi] dengan total terisi tertentu (default isi lokasi itu
+/// sendiri; untuk header grup induk teruskan total rollup sublokasinya).
+MappingV2KapasitasInfo? mappingV2KapasitasOf(
+  MappingV2Lokasi lokasi, {
+  int? totalLabel,
+  double? totalQty,
+  double? totalBerat,
+}) {
+  final satuan = lokasi.kapasitasSatuan;
+  final maks = lokasi.kapasitasMaks;
+  if (satuan == null || maks == null || maks <= 0) return null;
+  final terisi = switch (satuan) {
+    'LABEL' => (totalLabel ?? lokasi.totalLabel).toDouble(),
+    'PCS' => totalQty ?? lokasi.totalQty,
+    _ => totalBerat ?? lokasi.totalBerat,
+  };
+  return MappingV2KapasitasInfo(satuan: satuan, terisi: terisi, maks: maks);
 }
 
 int _asInt(dynamic value, {int fallback = 0}) {

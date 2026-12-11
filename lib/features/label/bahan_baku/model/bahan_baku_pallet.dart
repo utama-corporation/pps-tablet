@@ -32,6 +32,18 @@ class BahanBakuPallet {
 
   final String? blok;
   final int? idLokasi;
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi bila terisi, selain itu
+  /// gabungan Blok+IdLokasi, atau '-' bila keduanya kosong.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final hasBlok = blok != null && blok!.trim().isNotEmpty;
+    final hasLokasi = idLokasi != null && idLokasi! > 0;
+    if (!hasBlok && !hasLokasi) return '-';
+    return '${blok ?? ''}${idLokasi ?? ''}';
+  }
 
   final int hasBeenPrinted;
 
@@ -64,6 +76,7 @@ class BahanBakuPallet {
     this.density3,
     this.blok,
     this.idLokasi,
+    this.kodeLokasi,
     this.hasBeenPrinted = 0,
   });
 
@@ -131,6 +144,7 @@ class BahanBakuPallet {
 
       blok: json['Blok']?.toString(),
       idLokasi: json['IdLokasi'] != null ? _toInt(json['IdLokasi']) : null,
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       hasBeenPrinted: _toInt(json['HasBeenPrinted']),
     );
   }
@@ -163,6 +177,7 @@ class BahanBakuPallet {
     'Density3': density3,
     'Blok': blok,
     'IdLokasi': idLokasi,
+    'KodeLokasi': kodeLokasi,
     'HasBeenPrinted': hasBeenPrinted,
   };
 
@@ -193,6 +208,7 @@ class BahanBakuPallet {
     double? density3,
     String? blok,
     int? idLokasi,
+    String? kodeLokasi,
     int? hasBeenPrinted,
   }) {
     return BahanBakuPallet(
@@ -222,6 +238,7 @@ class BahanBakuPallet {
       density3: density3 ?? this.density3,
       blok: blok ?? this.blok,
       idLokasi: idLokasi ?? this.idLokasi,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       hasBeenPrinted: hasBeenPrinted ?? this.hasBeenPrinted,
     );
   }

@@ -83,10 +83,7 @@ class ConfirmationLabelStockOpnameSheet extends StatelessWidget {
                       'Berat',
                       berat > 0 ? '${berat.toStringAsFixed(2)} kg' : '-',
                     ),
-                    ..._buildInfoRow(
-                      'Lokasi',
-                      '${result.blok ?? ''}${result.idLokasi ?? '-'}',
-                    ),
+                    ..._buildInfoRow('Lokasi', result.lokasiDisplay),
 
                     if (result.mesinInfo.isNotEmpty) ...[
                       const SizedBox(height: 8),

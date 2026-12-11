@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../../../../core/network/api_client.dart';
 import '../model/reject_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 import '../model/reject_partial_model.dart';
 
 // ignore_for_file: avoid_print
@@ -70,10 +71,17 @@ class RejectRepository {
           .whereType<Map<String, dynamic>>() // 🟢 Filter hanya Map yang valid
           .map((e) => RejectHeader.fromJson(e))
           .toList();
+      final enrichedItems = await KodeLokasiEnricher(api).enrich<RejectHeader>(
+        items,
+        blokOf: (h) => h.blok,
+        idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+        hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+        withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+      );
 
       final meta = (body['meta'] as Map<String, dynamic>?) ?? const {};
       return {
-        'items': items,
+        'items': enrichedItems,
         'page': meta['page'] ?? page,
         'limit': meta['limit'] ?? limit,
         'total': meta['total'] ?? items.length,

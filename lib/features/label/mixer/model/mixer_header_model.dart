@@ -30,6 +30,19 @@ class MixerHeader {
 
   // Location
   final String? blok; // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final int? idLokasi; // IdLokasi (INT in DB)
 
   // Quality / process fields (optional)
@@ -78,6 +91,7 @@ class MixerHeader {
     required this.statusText,
     this.idStatus,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.moisture,
     this.maxMeltTemp,
@@ -177,6 +191,7 @@ class MixerHeader {
       idStatus: _statusToBool(statusText),
 
       blok: json['Blok']?.toString(),
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: _toIntOrNull(json['IdLokasi']),
 
       moisture: _toDouble(json['Moisture']),
@@ -213,6 +228,7 @@ class MixerHeader {
     'IdStatus': idStatus, // derived
 
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
 
     'Moisture': moisture,
@@ -247,6 +263,7 @@ class MixerHeader {
     String? statusText,
     bool? idStatus,
     String? blok,
+    String? kodeLokasi,
     int? idLokasi,
     double? moisture,
     double? maxMeltTemp,
@@ -274,6 +291,7 @@ class MixerHeader {
       statusText: statusText ?? this.statusText,
       idStatus: idStatus ?? this.idStatus,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       moisture: moisture ?? this.moisture,
       maxMeltTemp: maxMeltTemp ?? this.maxMeltTemp,

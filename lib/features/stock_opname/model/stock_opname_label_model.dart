@@ -8,6 +8,9 @@ class StockOpnameLabel {
   final String? blok;     // e.g. "H2"
   final int? idLokasi;    // e.g. 12
 
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); null/kosong pada backend lama.
+  final String? kodeLokasi;
+
   final String? username;
 
   StockOpnameLabel({
@@ -17,8 +20,20 @@ class StockOpnameLabel {
     required this.berat,
     this.blok,
     this.idLokasi,
+    this.kodeLokasi,
     this.username,
   });
+
+  /// Teks lokasi: KodeLokasi bila ada, selain itu gabungan Blok+IdLokasi.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final b = (blok ?? '').trim();
+    if (b.isEmpty && idLokasi == null) return '-';
+    if (b.isNotEmpty && idLokasi != null) return '$b$idLokasi';
+    if (b.isNotEmpty) return b;
+    return idLokasi?.toString() ?? '-';
+  }
 
   factory StockOpnameLabel.fromJson(Map<String, dynamic> json) {
     // normalisasi jmlhSak
@@ -49,6 +64,9 @@ class StockOpnameLabel {
       berat     : berat,
       blok      : blok,
       idLokasi  : idLokasi,
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString().trim().isNotEmpty == true
+          ? (json['KodeLokasi'] ?? json['kodeLokasi']).toString().trim()
+          : null,
       username  : (json['username'] ?? json['Username'])?.toString(),
     );
   }
@@ -60,6 +78,7 @@ class StockOpnameLabel {
     'Berat': berat,
     'Blok': blok,
     'IdLokasi': idLokasi,
+    'KodeLokasi': kodeLokasi,
     'Username': username,
   };
 }

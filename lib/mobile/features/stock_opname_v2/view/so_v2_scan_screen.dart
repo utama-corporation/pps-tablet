@@ -8,11 +8,16 @@ import 'package:provider/provider.dart';
 import 'package:vibration/vibration.dart';
 
 import '../../../core/network/api_errors.dart';
+import '../../../../core/view_model/permission_view_model.dart';
 import '../model/so_v2_failed_scan.dart';
 import '../model/so_v2_models.dart';
 import '../repository/so_v2_repository.dart';
 import '../view_model/so_v2_failed_scan_view_model.dart';
 import 'so_v2_category_style.dart';
+
+/// Permission untuk input label manual (ketikan) — ditegakkan juga di
+/// backend (403), gate di sini hanya soal visibilitas tombol.
+const _kManualInputPermission = 'stockopname:manual-input';
 
 class SoV2ScanScreen extends StatefulWidget {
   const SoV2ScanScreen({
@@ -20,12 +25,16 @@ class SoV2ScanScreen extends StatefulWidget {
     required this.stockOpnameNo,
     required this.blok,
     required this.locationId,
+    this.kodeLokasi = '',
     this.pendingLabels = const [],
   });
 
   final String stockOpnameNo;
   final String blok;
   final int locationId;
+
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); kosong → fallback blok+id.
+  final String kodeLokasi;
 
   /// Currently loaded label rows for this lokasi, used to resolve which
   /// pallet a scanned bahan-baku labelNo refers to (see [_submitLabel]).
@@ -81,6 +90,9 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
   }
 
   Future<void> _showManualInput() async {
+    if (!context.read<PermissionViewModel>().can(_kManualInputPermission)) {
+      return;
+    }
     final controller = TextEditingController();
     final label = await showDialog<String>(
       context: context,
@@ -109,7 +121,7 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
       ),
     );
     if (label != null && label.isNotEmpty) {
-      await _submitLabel(label);
+      await _submitLabel(label, inputSource: 'manual');
     }
   }
 
@@ -188,7 +200,10 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
     );
   }
 
-  Future<void> _submitLabel(String labelNo) async {
+  Future<void> _submitLabel(
+    String labelNo, {
+    String inputSource = 'scan',
+  }) async {
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
 
@@ -227,6 +242,7 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
           trimmed,
           error: 'Label tidak ditemukan atau semua pallet sudah discan.',
           reason: SoV2FailedReason.validation,
+          inputSource: inputSource,
         );
         if (mounted) setState(() => _isProcessing = false);
         _releaseCode();
@@ -253,6 +269,7 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
         blok: widget.blok,
         locationId: widget.locationId,
         palletNo: palletNo,
+        inputSource: inputSource,
       );
       await Vibration.vibrate(duration: 80);
       unawaited(_audioPlayer.play(AssetSource('sounds/accepted.mp3')));
@@ -287,6 +304,7 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
       await _recordFailure(
         SoV2Repository.composeLabelNo(submitLabelNo, palletNo),
         error: e,
+        inputSource: inputSource,
       );
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -310,6 +328,7 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
     String labelNo, {
     required Object error,
     SoV2FailedReason? reason,
+    String inputSource = 'scan',
   }) async {
     try {
       await context.read<SoV2FailedScanViewModel>().record(
@@ -319,6 +338,7 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
         locationId: widget.locationId,
         error: error,
         reason: reason,
+        inputSource: inputSource,
       );
       debugPrint('[SOv2] gagal dicatat: $labelNo (${reason?.name ?? _reasonFor(error).name})');
     } catch (e) {
@@ -346,13 +366,16 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canManualInput = context
+        .watch<PermissionViewModel>()
+        .can(_kManualInputPermission);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black87,
         foregroundColor: Colors.white,
         title: Text(
-          'Scan ${widget.locationId == 0 ? 'Lokasi tidak diketahui' : '${widget.blok}${widget.locationId}'}',
+          'Scan ${widget.locationId == 0 ? 'Lokasi tidak diketahui' : (widget.kodeLokasi.trim().isNotEmpty ? widget.kodeLokasi.trim() : '${widget.blok}${widget.locationId}')}',
         ),
         actions: [
           IconButton(
@@ -413,12 +436,14 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: soV2ThemeBlue,
-        foregroundColor: Colors.white,
-        onPressed: _isProcessing ? null : _showManualInput,
-        child: const Icon(Icons.keyboard),
-      ),
+      floatingActionButton: canManualInput
+          ? FloatingActionButton(
+              backgroundColor: soV2ThemeBlue,
+              foregroundColor: Colors.white,
+              onPressed: _isProcessing ? null : _showManualInput,
+              child: const Icon(Icons.keyboard),
+            )
+          : null,
     );
   }
 }

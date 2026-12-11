@@ -74,6 +74,10 @@ class SoV2LabelListViewModel extends ChangeNotifier {
     bool isLocationMismatch = false,
     String? scannedBlok,
     int? scannedLocationId,
+    String? scannedKodeLokasi,
+    String? scannedByUsername,
+    String? scannedAt,
+    String? inputSource,
   }) {
     _patchRow(
       labelNo,
@@ -81,6 +85,10 @@ class SoV2LabelListViewModel extends ChangeNotifier {
         isLocationMismatch: isLocationMismatch,
         scannedBlok: scannedBlok,
         scannedLocationId: scannedLocationId,
+        scannedKodeLokasi: scannedKodeLokasi,
+        scannedByUsername: scannedByUsername,
+        scannedAt: scannedAt,
+        inputSource: inputSource,
       ),
       matchScanned: false,
     );
@@ -95,10 +103,10 @@ class SoV2LabelListViewModel extends ChangeNotifier {
   /// tercentang berhasil di-patch); caller tidak perlu fallback reload
   /// kalau false — cukup biarkan stale sampai user refresh manual, karena
   /// event ini jarang terjadi.
-  bool applyUnscan(String labelNo) {
+  bool applyUnscan(String labelNo, {String? deletedByUsername}) {
     final patched = _patchRow(
       labelNo,
-      (row) => row.unmarkScanned(),
+      (row) => row.unmarkScanned(deletedByUsername: deletedByUsername),
       matchScanned: true,
     );
     if (patched) {

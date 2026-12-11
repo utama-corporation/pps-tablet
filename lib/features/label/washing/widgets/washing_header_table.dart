@@ -175,7 +175,7 @@ class WashingHeaderTable extends StatelessWidget {
         width: _colLokasiWidth,
         cellBuilder: (context, item, rowState) {
           return Text(
-            _formatBlokLokasi(item.blok, item.idLokasi),
+            item.lokasiDisplay,
             style: TextStyle(fontSize: 14, color: rowState.textColor),
             softWrap: true,
           );
@@ -328,16 +328,6 @@ class WashingHeaderTable extends StatelessWidget {
     );
   }
 
-  String _formatBlokLokasi(String? blok, dynamic idLokasi) {
-    final hasBlok = blok != null && blok.trim().isNotEmpty;
-    final hasLokasi = idLokasi != null && idLokasi.toString().trim().isNotEmpty;
-
-    if (!hasBlok && !hasLokasi) {
-      return '-';
-    }
-
-    return '${blok ?? ''}${idLokasi ?? ''}';
-  }
 
   Widget _buildErrorState(String message) {
     return Center(

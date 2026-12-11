@@ -73,6 +73,7 @@ class SoV2FailedScanViewModel extends ChangeNotifier {
     required Object error,
     SoV2FailedReason? reason,
     String? message,
+    String inputSource = 'scan',
   }) async {
     await _ensureLoaded();
     final resolvedReason =
@@ -102,6 +103,7 @@ class SoV2FailedScanViewModel extends ChangeNotifier {
       createdAt: existing?.createdAt ?? now,
       lastAttemptAt: now,
       retryCount: existing?.retryCount ?? 0,
+      inputSource: inputSource == 'manual' ? 'manual' : 'scan',
     );
 
     final next = [..._entries];
@@ -195,6 +197,7 @@ class SoV2FailedScanViewModel extends ChangeNotifier {
             labelNo: entry.labelNo,
             blok: entry.blok,
             locationId: entry.locationId,
+            inputSource: entry.inputSource,
           );
           succeeded++;
           messages.add('${entry.labelNo} berhasil dikirim');
@@ -355,6 +358,7 @@ class SoV2FailedScanViewModel extends ChangeNotifier {
             labelNo: entry.labelNo,
             blok: entry.blok,
             locationId: entry.locationId,
+            inputSource: entry.inputSource,
           );
           await remove(entry);
         } catch (e) {

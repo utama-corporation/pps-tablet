@@ -8,17 +8,38 @@ import 'package:vibration/vibration.dart';
 import '../../../core/network/api_errors.dart';
 import '../repository/mapping_v2_repository.dart';
 
+/// Pesan sukses update lokasi dengan tujuan ditampilkan sebagai
+/// KodeLokasi saja (bukan gabungan Blok+IdLokasi mentah dari backend).
+/// Bila backend sudah mengirim pesan berkode, string tidak berubah.
+String mappingV2ScanSuccessMessage({
+  required String backendMessage,
+  required String afterBlok,
+  required int afterIdLokasi,
+  String? afterKodeLokasi,
+  String? widgetKodeLokasi,
+}) {
+  final kode = (afterKodeLokasi ?? '').trim().isNotEmpty
+      ? afterKodeLokasi!.trim()
+      : (widgetKodeLokasi ?? '').trim();
+  if (kode.isEmpty) return backendMessage;
+  return backendMessage.replaceAll('$afterBlok$afterIdLokasi', kode);
+}
+
 class MappingV2ScanScreen extends StatefulWidget {
   const MappingV2ScanScreen({
     super.key,
     required this.blok,
     required this.idLokasi,
     this.initialLabelCount = 0,
+    this.kodeLokasi = '',
   });
 
   final String blok;
   final int idLokasi;
   final int initialLabelCount;
+
+  /// KodeLokasi tujuan scan (MstLokasi.KodeLokasi); kosong → fallback Blok+Id.
+  final String kodeLokasi;
 
   @override
   State<MappingV2ScanScreen> createState() => _MappingV2ScanScreenState();
@@ -104,7 +125,16 @@ class _MappingV2ScanScreenState extends State<MappingV2ScanScreen> {
       unawaited(_audioPlayer.play(AssetSource('sounds/accepted.mp3')));
       if (!mounted) return;
       setState(() => _scannedCount++);
-      _showMessage(result.message, isError: false);
+      _showMessage(
+        mappingV2ScanSuccessMessage(
+          backendMessage: result.message,
+          afterBlok: result.afterBlok,
+          afterIdLokasi: result.afterIdLokasi,
+          afterKodeLokasi: result.afterKodeLokasi,
+          widgetKodeLokasi: widget.kodeLokasi,
+        ),
+        isError: false,
+      );
     } catch (e) {
       await Vibration.vibrate(pattern: [0, 180, 100, 180]);
       unawaited(_audioPlayer.play(AssetSource('sounds/denied.mp3')));
@@ -143,7 +173,9 @@ class _MappingV2ScanScreenState extends State<MappingV2ScanScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black87,
         foregroundColor: Colors.white,
-        title: Text('Scan ${widget.blok}${widget.idLokasi}'),
+        title: Text(
+          'Scan ${widget.kodeLokasi.trim().isNotEmpty ? widget.kodeLokasi.trim() : '${widget.blok}${widget.idLokasi}'}',
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),

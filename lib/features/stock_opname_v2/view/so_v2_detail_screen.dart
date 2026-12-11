@@ -61,6 +61,13 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
   String? _selectedBlok;
   SoV2LokasiListViewModel? _lokasiVm;
   SoV2Lokasi? _selectedLokasi;
+
+  /// Induk yang sedang diciutkan di panel lokasi (header grup saja).
+  final Set<int> _collapsedParentIds = {};
+
+  /// Panel label sedang menampilkan baris "(umum)" milik induk terpilih
+  /// (isi induk sendiri di bawah header grupnya), bukan sublokasi.
+  bool _selectedIsUmum = false;
   SoV2LabelListViewModel? _labelVm;
   final _searchCtl = TextEditingController();
   bool _completing = false;
@@ -167,6 +174,10 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
         isLocationMismatch: event.isLocationMismatch,
         scannedBlok: event.scannedBlok,
         scannedLocationId: event.scannedLocationId,
+        scannedKodeLokasi: event.scannedKodeLokasi,
+        scannedByUsername: event.scannedByUsername,
+        scannedAt: event.scannedAt,
+        inputSource: event.inputSource,
       );
     }
   }
@@ -185,7 +196,12 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
 
     final labelVm = _labelVm;
     if (labelVm == null) return;
-    if (!labelVm.applyUnscan(event.labelNo)) return;
+    if (!labelVm.applyUnscan(
+      event.labelNo,
+      deletedByUsername: event.deletedByUsername,
+    )) {
+      return;
+    }
 
     final blokPatched = _blokVm.applyUnscan(blok: labelVm.blok);
     if (!blokPatched) _blokVm.load();
@@ -213,8 +229,9 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
       builder: (_) => ConfirmDialog(
         title: 'Hapus Hasil Scan',
         message:
-            'Label $labelNo tercatat discan di lokasi ${row.scannedBlok ?? ''}${row.scannedLocationId ?? ''}, '
-            'bukan lokasi acuan. Hapus hasil scan ini supaya bisa discan ulang di lokasi yang benar?',
+            'Label $labelNo tercatat discan di lokasi ${row.scannedDisplay}'
+            '${(row.scannedByUsername ?? '').trim().isEmpty ? '' : ' oleh ${row.scannedByUsername!.trim()}'}'
+            ', bukan lokasi acuan. Hapus hasil scan ini supaya bisa discan ulang di lokasi yang benar?',
         confirmLabel: 'Hapus',
         confirmIcon: Icons.delete_outline_rounded,
       ),
@@ -258,6 +275,8 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
     setState(() {
       _selectedBlok = blok;
       _selectedLokasi = null;
+      _selectedIsUmum = false;
+      _collapsedParentIds.clear();
       _labelVm = null;
       _searchOpen = false;
       _lokasiVm = SoV2LokasiListViewModel(
@@ -268,12 +287,16 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
     _lokasiVm!.load();
   }
 
-  void _selectLokasi(SoV2Lokasi lokasi) {
-    if (_selectedLokasi?.locationId == lokasi.locationId) return;
+  void _selectLokasi(SoV2Lokasi lokasi, {bool isUmum = false}) {
+    if (_selectedLokasi?.locationId == lokasi.locationId &&
+        _selectedIsUmum == isUmum) {
+      return;
+    }
     _labelVm?.dispose();
     _searchCtl.clear();
     setState(() {
       _selectedLokasi = lokasi;
+      _selectedIsUmum = isUmum;
       _searchOpen = false;
       _labelVm = SoV2LabelListViewModel(
         stockOpnameNo: widget.stockOpnameNo,
@@ -954,16 +977,23 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
         ],
       );
     }
-    final sortedItems = [...vm.items]
-      ..sort((a, b) {
-        if (a.isUnknown != b.isUnknown) return a.isUnknown ? 1 : -1;
-        return 0;
-      });
+    // Hierarki induk → sublokasi (satu tingkat, seperti Mapping): header
+    // grup menampilkan rollup, baris berikutnya yang menjorok adalah
+    // "(umum)" (isi induk sendiri) lalu tiap sublokasi. Tanpa data
+    // idLokasiInduk dari backend, daftar tetap datar seperti sebelumnya.
+    final rows = flattenSoV2LokasiTree(
+      vm.items,
+      collapsedParentIds: _collapsedParentIds,
+    );
     return ListView.separated(
-      itemCount: sortedItems.length,
+      itemCount: rows.length,
       separatorBuilder: (_, __) => const Divider(height: 1, color: _kBorder),
       itemBuilder: (context, index) {
-        final lokasi = sortedItems[index];
+        final row = rows[index];
+        if (row.isGroupHeader) return _buildLokasiGroupHeader(row);
+        final lokasi = row.lokasi;
+        final isUmumRow = row.isUmum;
+        final indent = row.depth * 20.0;
         final selected = _selectedLokasi?.locationId == lokasi.locationId;
         final baseColor = lokasi.isUnknown ? _kWarning : _kPrimary;
         final complete =
@@ -997,9 +1027,9 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
                 // status penugasan.
                 Expanded(
                   child: InkWell(
-                    onTap: () => _selectLokasi(lokasi),
+                    onTap: () => _selectLokasi(lokasi, isUmum: isUmumRow),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(9, 12, 8, 12),
+                      padding: EdgeInsets.fromLTRB(9 + indent, 12, 8, 12),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -1043,7 +1073,7 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
                                       children: [
                                         TextSpan(
                                           text:
-                                              '$_selectedBlok${lokasi.locationId} ',
+                                              '${lokasi.kodeLokasi.isNotEmpty ? lokasi.kodeLokasi : '$_selectedBlok${lokasi.locationId}'}${isUmumRow ? ' (umum)' : ''} ',
                                           style: TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w700,
@@ -1176,6 +1206,125 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
     );
   }
 
+  /// Header grup induk di panel lokasi: menampilkan rollup induk beserta
+  /// seluruh sublokasinya; tap hanya expand/collapse. Isi induk sendiri
+  /// dibuka dari baris "(umum)" yang menjorok di bawah header ini.
+  Widget _buildLokasiGroupHeader(SoV2LokasiTreeRow row) {
+    final lokasi = row.lokasi;
+    final collapsed = _collapsedParentIds.contains(lokasi.locationId);
+    final complete =
+        row.rollupLabelCount > 0 &&
+        row.rollupScannedCount >= row.rollupLabelCount;
+    final kode = lokasi.kodeLokasi.isNotEmpty
+        ? lokasi.kodeLokasi
+        : '$_selectedBlok${lokasi.locationId}';
+    final progressColor = complete
+        ? const Color(0xFF0A7349)
+        : _kPrimary;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: complete
+            ? const Color(0xFF0A7349).withValues(alpha: 0.06)
+            : null,
+        border: Border(
+          left: BorderSide(
+            color: complete
+                ? const Color(0xFF0A7349)
+                : Colors.transparent,
+            width: 3,
+          ),
+        ),
+      ),
+      child: Tooltip(
+        message: collapsed ? 'Tampilkan sublokasi' : 'Ciutkan sublokasi',
+        child: InkWell(
+          onTap: () => setState(() {
+            if (collapsed) {
+              _collapsedParentIds.remove(lokasi.locationId);
+            } else {
+              _collapsedParentIds.add(lokasi.locationId);
+            }
+          }),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(9, 12, 12, 12),
+            child: Row(
+              children: [
+                Icon(
+                  collapsed
+                      ? Icons.chevron_right_rounded
+                      : Icons.expand_more_rounded,
+                  size: 18,
+                  color: Colors.grey.shade500,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$kode ',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: complete
+                                ? const Color(0xFF0A7349)
+                                : const Color(0xFF1A1D23),
+                          ),
+                        ),
+                        TextSpan(
+                          text:
+                              '(${row.rollupScannedCount}/${row.rollupLabelCount})',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: progressColor,
+                          ),
+                        ),
+                        TextSpan(
+                          text: '  ·  ${row.descendantCount} sublokasi',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey.shade400,
+                          ),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (complete) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A7349),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Selesai',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _playLokasi(SoV2Lokasi lokasi) async {
     final picked = await showDialog<SoV2AccessUser>(
       context: context,
@@ -1241,6 +1390,7 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
         setState(() {
           _labelVm = null;
           _selectedLokasi = null;
+          _selectedIsUmum = false;
         });
       }
       await _lokasiVm?.load();
@@ -1323,7 +1473,7 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
                                       child: Text(
                                         _selectedLokasi!.isUnknown
                                             ? 'Lokasi Tidak Diketahui'
-                                            : '$_selectedBlok${_selectedLokasi!.locationId}',
+                                            : '${_selectedLokasi!.kodeLokasi.isNotEmpty ? _selectedLokasi!.kodeLokasi : '$_selectedBlok${_selectedLokasi!.locationId}'}${_selectedIsUmum ? ' (umum)' : ''}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(

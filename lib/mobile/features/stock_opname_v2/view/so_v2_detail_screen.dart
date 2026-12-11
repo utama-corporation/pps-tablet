@@ -113,6 +113,7 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
           stockOpnameNo: widget.myLokasi.stockOpnameNo,
           blok: location.blok,
           locationId: location.locationId,
+          kodeLokasi: location.kodeLokasi,
           pendingLabels: pendingLabels,
         ),
       ),
@@ -215,9 +216,7 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
       widget.myLokasi.categoryCode,
     );
     final location = widget.myLokasi.location;
-    final locationText = location.isUnknown
-        ? 'Lokasi Tidak Diketahui'
-        : '${location.blok}${location.locationId}';
+    final locationText = location.kodeDisplay;
     return '$categoryName ($locationText)';
   }
 

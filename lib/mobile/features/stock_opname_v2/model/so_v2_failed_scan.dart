@@ -49,6 +49,7 @@ class SoV2FailedScan {
     required this.lastAttemptAt,
     this.retryCount = 0,
     this.lastRetryMessage,
+    this.inputSource = 'scan',
   });
 
   final String stockOpnameNo;
@@ -61,6 +62,11 @@ class SoV2FailedScan {
   final DateTime lastAttemptAt;
   final int retryCount;
   final String? lastRetryMessage;
+
+  /// Sumber input asal: 'scan' (kamera) atau 'manual' (ketikan) — retry
+  /// wajib mengirim sumber yang sama supaya gate otoritas manual di
+  /// backend tidak bisa diakali lewat antrean gagal.
+  final String inputSource;
 
   bool get isRetryable => reason.isRetryable;
 
@@ -84,6 +90,7 @@ class SoV2FailedScan {
     DateTime? lastAttemptAt,
     int? retryCount,
     String? lastRetryMessage,
+    String? inputSource,
   }) {
     return SoV2FailedScan(
       stockOpnameNo: stockOpnameNo,
@@ -96,6 +103,7 @@ class SoV2FailedScan {
       lastAttemptAt: lastAttemptAt ?? this.lastAttemptAt,
       retryCount: retryCount ?? this.retryCount,
       lastRetryMessage: lastRetryMessage ?? this.lastRetryMessage,
+      inputSource: inputSource ?? this.inputSource,
     );
   }
 
@@ -114,6 +122,10 @@ class SoV2FailedScan {
       lastAttemptAt: _asDate(json['lastAttemptAt']),
       retryCount: _asInt(json['retryCount']),
       lastRetryMessage: json['lastRetryMessage']?.toString(),
+      inputSource:
+          _asString(json['inputSource'] ?? json['InputSource']) == 'manual'
+          ? 'manual'
+          : 'scan',
     );
   }
 
@@ -129,6 +141,7 @@ class SoV2FailedScan {
       'lastAttemptAt': lastAttemptAt.toIso8601String(),
       'retryCount': retryCount,
       'lastRetryMessage': lastRetryMessage,
+      'inputSource': inputSource,
     };
   }
 }

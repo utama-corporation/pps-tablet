@@ -319,6 +319,13 @@ class _StockOpnameDetailScreenState extends State<StockOpnameDetailScreen> {
         return Lokasi(idLokasi: '', blok: _selectedBlok!, enable: true);
       }
       if (_selectedBlok != null && _selectedIdLokasi != null) {
+        // Pakai item master langsung supaya KodeLokasi ikut tampil di dropdown.
+        for (final l in context.read<LokasiViewModel>().lokasiList) {
+          if (l.blok == _selectedBlok &&
+              int.tryParse(l.idLokasi) == _selectedIdLokasi) {
+            return l;
+          }
+        }
         return Lokasi(
           idLokasi: _selectedIdLokasi!.toString(),
           blok: _selectedBlok!,
@@ -391,6 +398,17 @@ class _StockOpnameDetailScreenState extends State<StockOpnameDetailScreen> {
       return;
     }
 
+    // KodeLokasi lokasi terpilih dari daftar master lokasi (untuk judul scan).
+    var kodeLokasi = '';
+    for (final l in context.read<LokasiViewModel>().lokasiList) {
+      if (l.blok == _selectedBlok &&
+          int.tryParse(l.idLokasi) == _selectedIdLokasi &&
+          l.kodeLokasi.isNotEmpty) {
+        kodeLokasi = l.kodeLokasi;
+        break;
+      }
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -399,6 +417,7 @@ class _StockOpnameDetailScreenState extends State<StockOpnameDetailScreen> {
           selectedFilter: _selectedFilter ?? 'all',
           idLokasi: _selectedIdLokasi!,
           blok: _selectedBlok,
+          kodeLokasi: kodeLokasi,
         ),
       ),
     );

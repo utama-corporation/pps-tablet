@@ -78,11 +78,13 @@ class SoV2Repository {
     required String blok,
     required int locationId,
     int? palletNo,
+    String inputSource = 'scan',
   }) async {
     final body = {
       'labelNo': composeLabelNo(labelNo, palletNo),
       'blok': blok,
       'locationId': locationId,
+      'inputSource': inputSource,
     };
     final response = await _apiClient.postJson(
       '/api/stock-opname-v2/transaksi/${Uri.encodeComponent(stockOpnameNo)}/hasil',

@@ -5,6 +5,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/date_formatter.dart';
 
 import '../model/broker_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 import '../model/broker_detail_model.dart';
 import '../model/broker_partial_model.dart';
 
@@ -32,6 +33,13 @@ class BrokerRepository {
     final items = data
         .map((e) => BrokerHeader.fromJson(e as Map<String, dynamic>))
         .toList();
+    final enrichedItems = await KodeLokasiEnricher(api).enrich<BrokerHeader>(
+      items,
+      blokOf: (h) => h.blok,
+      idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+      hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+      withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+    );
 
     final int total = (body['total'] is num)
         ? (body['total'] as num).toInt()
@@ -45,7 +53,7 @@ class BrokerRepository {
         : 1;
 
     return {
-      'items': items,
+      'items': enrichedItems,
       'page': pageOut,
       'limit': limitOut,
       'total': total,

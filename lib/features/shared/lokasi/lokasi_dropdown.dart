@@ -52,8 +52,8 @@ class LokasiDropdown extends StatelessWidget {
           },
           itemAsString: (l) {
             if (l.idLokasi == '__SEMUA__') return 'Lokasi (Semua)';
-            // contoh format: A10, B02, dst; fallback ke blok jika id kosong
-            return (l.idLokasi.isEmpty) ? l.blok : '${l.blok}${l.idLokasi}';
+            // KodeLokasi bila ada, selain itu Blok+IdLokasi (mis. A10)
+            return l.displayText;
           },
 
           // ====== UX ======
@@ -82,10 +82,10 @@ class LokasiDropdown extends StatelessWidget {
           // bandingkan by blok + idLokasi
           compareFn: (a, b) => a.blok == b.blok && a.idLokasi == b.idLokasi,
 
-          // pencarian fleksibel: A10, a-10, a 10, dst.
+          // pencarian fleksibel: A10, a-10, a 10, kode lokasi, dst.
           filterFn: (l, filter) {
             final q = filter.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
-            final k1 = ('${l.blok}${l.idLokasi}').toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+            final k1 = l.searchKey;
             final k2 = (l.blok).toLowerCase(); // ketik "a" → match semua A..
             return k1.contains(q) || k2.contains(q);
           },

@@ -22,6 +22,22 @@ class LabelDetailModel {
   final bool? isPartial;
   final String? dateCreate;
   final String? idLokasi;
+  final String? blok;
+
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); null pada backend lama
+  /// (endpoint detail label saat ini hanya mengirim IdLokasi).
+  final String? kodeLokasi;
+
+  /// Teks lokasi untuk tampilan: KodeLokasi bila terisi, selain itu
+  /// gabungan Blok+IdLokasi, atau '-' bila keduanya kosong.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
 
   LabelDetailModel({
     this.labelType,
@@ -47,6 +63,8 @@ class LabelDetailModel {
     this.isPartial,
     this.dateCreate,
     this.idLokasi,
+    this.blok,
+    this.kodeLokasi,
   });
 
   factory LabelDetailModel.fromJson(Map<String, dynamic> json) {
@@ -87,6 +105,8 @@ class LabelDetailModel {
 
       // pilih salah satu:
       idLokasi: json['IdLokasi']?.toString(),
+      blok: json['Blok']?.toString(),
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       // atau kalau ubah tipe jadi int?:
       // idLokasi: (json['IdLokasi'] as num?)?.toInt(),
     );

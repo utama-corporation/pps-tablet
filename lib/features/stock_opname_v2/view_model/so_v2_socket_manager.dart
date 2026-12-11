@@ -14,10 +14,14 @@ class SoV2HasilInsertedEvent {
   final double? weight;
   final String? referenceBlok;
   final int? referenceLocationId;
+  final String? referenceKodeLokasi;
   final String? scannedBlok;
   final int? scannedLocationId;
+  final String? scannedKodeLokasi;
   final bool isLocationMismatch;
   final String? scannedByUsername;
+  final String? scannedAt;
+  final String? inputSource;
 
   const SoV2HasilInsertedEvent({
     required this.stockOpnameNo,
@@ -28,10 +32,14 @@ class SoV2HasilInsertedEvent {
     this.weight,
     this.referenceBlok,
     this.referenceLocationId,
+    this.referenceKodeLokasi,
     this.scannedBlok,
     this.scannedLocationId,
+    this.scannedKodeLokasi,
     required this.isLocationMismatch,
     this.scannedByUsername,
+    this.scannedAt,
+    this.inputSource,
   });
 
   factory SoV2HasilInsertedEvent.fromJson(Map<String, dynamic> json) {
@@ -49,12 +57,16 @@ class SoV2HasilInsertedEvent {
       referenceLocationId: json.containsKey('referenceLocationId')
           ? asInt(json['referenceLocationId'])
           : null,
+      referenceKodeLokasi: json['referenceKodeLokasi']?.toString(),
       scannedBlok: json['scannedBlok']?.toString(),
       scannedLocationId: json.containsKey('scannedLocationId')
           ? asInt(json['scannedLocationId'])
           : null,
+      scannedKodeLokasi: json['scannedKodeLokasi']?.toString(),
       isLocationMismatch: json['isLocationMismatch'] == true,
       scannedByUsername: json['scannedByUsername']?.toString(),
+      scannedAt: (json['scannedAt'] ?? json['ScannedAt'])?.toString(),
+      inputSource: (json['inputSource'] ?? json['InputSource'])?.toString(),
     );
   }
 }

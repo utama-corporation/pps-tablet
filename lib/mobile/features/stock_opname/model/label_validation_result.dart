@@ -53,6 +53,9 @@ class LabelValidationResult {
   final double? berat;
   final String? blok;
   final String? idLokasi;
+
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); null/kosong pada backend lama.
+  final String? kodeLokasi;
   final List<MesinInfo> mesinInfo; // <== Tambahan
 
   LabelValidationResult({
@@ -74,8 +77,19 @@ class LabelValidationResult {
     this.berat,
     this.blok,
     this.idLokasi,
+    this.kodeLokasi,
     this.mesinInfo = const [],
   });
+
+  /// Teks lokasi: KodeLokasi bila ada, selain itu gabungan blok+idlokasi.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final b = (blok ?? '').trim();
+    final i = (idLokasi ?? '').trim();
+    if (b.isEmpty && i.isEmpty) return '-';
+    return '$b$i';
+  }
 
   factory LabelValidationResult.fromJson(Map<String, dynamic> json) {
     return LabelValidationResult(
@@ -97,6 +111,13 @@ class LabelValidationResult {
       berat: json['berat'] != null ? (json['berat'] as num).toDouble() : null,
       blok: json['blok']?.toString(),
       idLokasi: json['idLokasi']?.toString(),
+      kodeLokasi: (json['kodeLokasi'] ?? json['KodeLokasi'])
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? (json['kodeLokasi'] ?? json['KodeLokasi']).toString().trim()
+          : null,
       mesinInfo: (json['mesinInfo'] as List<dynamic>?)
           ?.map((e) => MesinInfo.fromJson(e))
           .toList() ??
@@ -124,6 +145,7 @@ class LabelValidationResult {
       'berat': berat,
       'blok': blok,
       'idLokasi': idLokasi,
+      'kodeLokasi': kodeLokasi,
       'mesinInfo': mesinInfo.map((e) => e.toJson()).toList(),
     };
   }
@@ -134,7 +156,7 @@ class LabelValidationResult {
       success && isValidFormat && isValidCategory && isValidWarehouse;
 
   String get stockInfo => hasStockData
-      ? 'Sak: $jmlhSak, Berat: ${berat?.toStringAsFixed(1)} kg, Lokasi: $idLokasi'
+      ? 'Sak: $jmlhSak, Berat: ${berat?.toStringAsFixed(1)} kg, Lokasi: $lokasiDisplay'
       : 'Tidak ada data stock';
 
   @override

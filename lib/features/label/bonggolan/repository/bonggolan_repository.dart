@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../../../core/network/endpoints.dart';
 import '../../../../core/services/token_storage.dart';
 import '../model/bonggolan_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 
 class BonggolanRepository {
   static const _timeout = Duration(seconds: 15);
@@ -54,10 +55,17 @@ class BonggolanRepository {
       final items = raw
           .map((e) => BonggolanHeader.fromJson(e as Map<String, dynamic>))
           .toList();
+      final enrichedItems = await KodeLokasiEnricher().enrich<BonggolanHeader>(
+        items,
+        blokOf: (h) => h.blok,
+        idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+        hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+        withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+      );
 
       final meta = (body['meta'] as Map<String, dynamic>?) ?? const {};
       return {
-        'items': items,
+        'items': enrichedItems,
         'page': meta['page'] ?? page,
         'limit': meta['limit'] ?? limit,
         'total': meta['total'] ?? items.length,

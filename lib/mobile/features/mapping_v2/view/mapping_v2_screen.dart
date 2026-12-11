@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../model/mapping_v2_models.dart';
+import '../model/mapping_v2_lokasi_tree.dart';
 import '../view_model/mapping_v2_view_model.dart';
 import 'mapping_v2_scan_screen.dart';
 
@@ -25,6 +26,9 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
   String _labelSearchQuery = '';
   bool _isLabelSearchActive = false;
   bool _isOpeningScanner = false;
+
+  /// Induk yang sedang diciutkan pada daftar lokasi (header grup saja).
+  final Set<int> _collapsedParentIds = {};
 
   @override
   void initState() {
@@ -62,20 +66,11 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
     }
   }
 
-  List<MappingV2Lokasi> _filterLocations(
-    MappingV2Blok blok,
-    List<MappingV2Lokasi> locations,
-  ) {
-    final query = _locationSearchQuery.trim().toLowerCase();
-    if (query.isEmpty) return locations;
-    return locations.where((location) {
-      final locationName = location.label.toLowerCase();
-      final matchesName = locationName.contains(query);
-      final matchesJenis = location.jenisList.any(
-        (jenis) => jenis.namaJenis.toLowerCase().contains(query),
-      );
-      return matchesName || matchesJenis;
-    }).toList();
+  bool _locationMatchesQuery(MappingV2Lokasi location, String queryLower) {
+    return location.label.toLowerCase().contains(queryLower) ||
+        location.jenisList.any(
+          (jenis) => jenis.namaJenis.toLowerCase().contains(queryLower),
+        );
   }
 
   void _clearLabelSearch() {
@@ -164,6 +159,7 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
           // sedang dibuka; fallback hanya kalau lokasi tidak membawa blok.
           blok: locationBlok.isEmpty ? blok.blok : locationBlok,
           idLokasi: location.idLokasi,
+          kodeLokasi: location.kodeLokasi,
           initialLabelCount: location.totalLabel,
         ),
       ),
@@ -403,6 +399,7 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
                 blok: blok,
                 onTap: () {
                   _clearLocationSearch();
+                  _collapsedParentIds.clear();
                   viewModel.selectBlok(blok);
                 },
               );
@@ -431,12 +428,25 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
     }
 
     final blok = viewModel.selectedBlok!;
-    final filteredLocations = _filterLocations(blok, viewModel.locations);
+    final query = _locationSearchQuery.trim();
+    // Hierarki induk -> (umum) + sublokasi menjorok. Saat pencarian
+    // aktif grup selalu terbuka dan hanya baris yang cocok (beserta
+    // konteks grupnya) yang dipertahankan.
+    final allRows = flattenMappingV2LokasiTree(
+      viewModel.locations,
+      collapsedParentIds: query.isEmpty ? _collapsedParentIds : const {},
+    );
+    final rows = query.isEmpty
+        ? allRows
+        : filterMappingV2LokasiTreeRows(
+            allRows,
+            (lokasi) => _locationMatchesQuery(lokasi, query.toLowerCase()),
+          );
 
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        if (filteredLocations.isEmpty)
+        if (rows.isEmpty)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             sliver: SliverToBoxAdapter(
@@ -450,28 +460,44 @@ class _MappingV2ScreenState extends State<MappingV2Screen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
-                final location = filteredLocations[index];
+                final row = rows[index];
+                if (row.isGroupHeader) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _LocationGroupHeaderCard(
+                      row: row,
+                      collapsed: _collapsedParentIds.contains(
+                        row.lokasi.idLokasi,
+                      ),
+                      onTap: () {
+                        setState(() {
+                          if (!_collapsedParentIds.remove(
+                            row.lokasi.idLokasi,
+                          )) {
+                            _collapsedParentIds.add(row.lokasi.idLokasi);
+                          }
+                        });
+                      },
+                    ),
+                  );
+                }
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: EdgeInsets.only(
+                    bottom: 10,
+                    left: row.depth * 20.0,
+                  ),
                   child: _LocationMenuCard(
                     blok: blok,
-                    location: location,
-                    indukLabel: location.idLokasiInduk == null
-                        ? null
-                        : viewModel.locations
-                              .where(
-                                (l) => l.idLokasi == location.idLokasiInduk,
-                              )
-                              .firstOrNull
-                              ?.label,
+                    location: row.lokasi,
+                    titleSuffix: row.isUmum ? ' (umum)' : '',
                     onTap: () {
                       _clearLocationSearch();
                       _clearLabelSearch();
-                      viewModel.selectLocation(location);
+                      viewModel.selectLocation(row.lokasi);
                     },
                   ),
                 );
-              }, childCount: filteredLocations.length),
+              }, childCount: rows.length),
             ),
           ),
       ],
@@ -601,14 +627,14 @@ class _LocationMenuCard extends StatelessWidget {
     required this.blok,
     required this.location,
     required this.onTap,
-    this.indukLabel,
+    this.titleSuffix = '',
   });
 
   final MappingV2Blok blok;
   final MappingV2Lokasi location;
 
-  /// Kode lokasi induk bila [location] sublokasi.
-  final String? indukLabel;
+  /// Tambahan judul, mis. ' (umum)' untuk baris isi induk sendiri.
+  final String titleSuffix;
   final VoidCallback onTap;
 
   bool get _isPcsUom {
@@ -618,18 +644,21 @@ class _LocationMenuCard extends StatelessWidget {
     );
   }
 
-  String get _quantityText {
-    if (_isPcsUom) {
-      final uom = location.jenisList.first.namaUOM;
-      return '${mappingV2FormatQuantity(location.totalQty)} $uom';
-    }
-    return '${mappingV2FormatQuantity(location.totalBerat)} kg';
-  }
+  String get _quantityText => mappingV2QuantityText(
+    qty: location.totalQty,
+    berat: location.totalBerat,
+    // Jenis kosong (mis. induk tanpa mapping jenis): satuan diinfer dari
+    // data di helper — jangan paksa KG.
+    uom: _isPcsUom
+        ? location.jenisList.first.namaUOM
+        : (location.jenisList.isEmpty ? '' : 'KG'),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final locationName = location.label;
+    final locationName = '${location.label}$titleSuffix';
     final hasData = location.totalLabel > 0;
+    final kapasitas = mappingV2KapasitasOf(location);
 
     final accentColor = !location.enable
         ? Colors.grey.shade400
@@ -691,16 +720,6 @@ class _LocationMenuCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (indukLabel != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Sublokasi dari $indukLabel',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
                         const SizedBox(height: 6),
                         location.jenisList.isEmpty
                             ? Text(
@@ -711,6 +730,10 @@ class _LocationMenuCard extends StatelessWidget {
                                 ),
                               )
                             : _JenisChipList(jenisList: location.jenisList),
+                        if (kapasitas != null) ...[
+                          const SizedBox(height: 6),
+                          _KapasitasBar(kapasitas: kapasitas),
+                        ],
                         const SizedBox(height: 6),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -777,6 +800,212 @@ class _LocationMenuCard extends StatelessWidget {
   }
 }
 
+/// Header grup induk: ringkasan rollup + kuota induk; tap hanya
+/// expand/collapse. Isi induk sendiri dibuka dari baris "(umum)".
+class _LocationGroupHeaderCard extends StatelessWidget {
+  const _LocationGroupHeaderCard({
+    required this.row,
+    required this.collapsed,
+    required this.onTap,
+  });
+
+  final MappingV2LokasiTreeRow row;
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final lokasi = row.lokasi;
+    final kapasitas = mappingV2KapasitasOf(
+      lokasi,
+      totalLabel: row.rollupLabel,
+      totalQty: row.rollupQty,
+      totalBerat: row.rollupBerat,
+    );
+    final isPcsUom =
+        lokasi.jenisList.isNotEmpty &&
+        lokasi.jenisList.every(
+          (jenis) => jenis.namaUOM.trim().toLowerCase() == 'pcs',
+        );
+    final quantityText = mappingV2QuantityText(
+      qty: row.rollupQty,
+      berat: row.rollupBerat,
+      // Induk tanpa jenis: satuan diinfer dari rollup di helper.
+      uom: isPcsUom ? 'PCS' : (lokasi.jenisList.isEmpty ? '' : 'KG'),
+    );
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: Tooltip(
+        message: collapsed ? 'Tampilkan sublokasi' : 'Ciutkan sublokasi',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFF1E3A8A)),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  collapsed
+                      ? Icons.chevron_right_rounded
+                      : Icons.expand_more_rounded,
+                  size: 20,
+                  color: Colors.grey.shade600,
+                ),
+                const SizedBox(width: 2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 16,
+                            color: lokasi.enable
+                                ? const Color(0xFF1E3A8A)
+                                : Colors.grey,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              lokasi.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1E3A8A),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${row.descendantCount} sublokasi',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.sell_outlined,
+                                size: 13,
+                                color: Color(0xFF1E3A8A),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${row.rollupLabel} label',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF1E3A8A),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isPcsUom
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.scale_outlined,
+                                size: 13,
+                                color: const Color(0xFF1E3A8A),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                quantityText,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF1E3A8A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      if (kapasitas != null) ...[
+                        const SizedBox(height: 6),
+                        _KapasitasBar(kapasitas: kapasitas),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Warna kuota: hijau (< 80%), kuning (80–99%), merah (penuh / lebih) —
+/// sama seperti Mapping tablet.
+Color _kapasitasColor(MappingV2KapasitasInfo k) => switch (k.level) {
+  2 => const Color(0xFFDC2626),
+  1 => const Color(0xFFD97706),
+  _ => const Color(0xFF16A34A),
+};
+
+/// Bar isi vs kuota lokasi, mis. "18 / 20 label". Kosong bila tanpa batasan.
+class _KapasitasBar extends StatelessWidget {
+  const _KapasitasBar({required this.kapasitas});
+
+  final MappingV2KapasitasInfo kapasitas;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _kapasitasColor(kapasitas);
+    final status = kapasitas.lebih
+        ? ' · lebih'
+        : (kapasitas.penuh ? ' · penuh' : '');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: kapasitas.rasio.clamp(0, 1).toDouble(),
+            minHeight: 5,
+            backgroundColor: color.withValues(alpha: 0.15),
+            valueColor: AlwaysStoppedAnimation(color),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${kapasitas.text}$status',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _JenisChipList extends StatelessWidget {
   const _JenisChipList({required this.jenisList});
 
@@ -821,9 +1050,7 @@ class _LabelCard extends StatelessWidget {
         ? '-'
         : DateFormat('dd MMM yyyy').format(date);
 
-    final quantityText = label.isPcsOnly
-        ? '${mappingV2FormatQuantity(label.qty)} ${label.namaUOM}'
-        : '${mappingV2FormatQuantity(label.berat)} kg';
+    final quantityText = label.quantityDisplay;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

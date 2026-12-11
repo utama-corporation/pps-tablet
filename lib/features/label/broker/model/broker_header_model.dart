@@ -32,6 +32,19 @@ class BrokerHeader {
 
   // Lokasi
   final String? blok; // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final String? idLokasi; // IdLokasi (keep as String)
 
   // Quality / notes (optional)
@@ -79,6 +92,7 @@ class BrokerHeader {
     required this.statusText,
     this.idStatus,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.density,
     this.moisture,
@@ -144,6 +158,7 @@ class BrokerHeader {
       idStatus: _statusToBool(statusText),
 
       blok: json['Blok']?.toString(),
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: json['IdLokasi']?.toString(),
 
       density: _toDouble(json['Density']),
@@ -182,6 +197,7 @@ class BrokerHeader {
     'IdStatus': idStatus, // derived, optional
 
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
 
     'Density': density,
@@ -218,6 +234,7 @@ class BrokerHeader {
     String? statusText,
     bool? idStatus,
     String? blok,
+    String? kodeLokasi,
     String? idLokasi,
     double? density,
     double? moisture,
@@ -249,6 +266,7 @@ class BrokerHeader {
       statusText: statusText ?? this.statusText,
       idStatus: idStatus ?? this.idStatus,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       density: density ?? this.density,
       moisture: moisture ?? this.moisture,

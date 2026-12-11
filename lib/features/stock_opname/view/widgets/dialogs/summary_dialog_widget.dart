@@ -21,6 +21,10 @@ class SummaryDialogWidget extends StatefulWidget {
   final String? selectedBlok;      // null/'all' => semua
   final int? selectedIdLokasi;     // null/0 => semua
 
+  /// KodeLokasi dari lokasi terpilih (MstLokasi.KodeLokasi); null/kosong
+  /// pada backend lama → fallback ke gabungan blok+idlokasi.
+  final String? selectedKodeLokasi;
+
   const SummaryDialogWidget({
     Key? key,
     required this.stockTotalDataGlobal,
@@ -37,6 +41,7 @@ class SummaryDialogWidget extends StatefulWidget {
     required this.selectedCategory,
     required this.selectedBlok,
     required this.selectedIdLokasi,
+    this.selectedKodeLokasi,
   }) : super(key: key);
 
   @override
@@ -71,6 +76,8 @@ class _SummaryDialogWidgetState extends State<SummaryDialogWidget>
     final isAllId = id == null || id == 0;
 
     if (isAllBlok && isAllId) return 'SEMUA LOKASI';
+    final kode = (widget.selectedKodeLokasi ?? '').trim();
+    if (!isAllBlok && !isAllId && kode.isNotEmpty) return kode.toUpperCase();
     if (!isAllBlok && !isAllId) return '${blok!.toUpperCase()}${id!}';
     if (!isAllBlok && isAllId) return blok!.toUpperCase();
     // isAllBlok && !isAllId

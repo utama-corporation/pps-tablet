@@ -5,6 +5,7 @@ import '../../../../core/network/api_client.dart';
 import '../model/bahan_baku_header.dart';
 import '../model/bahan_baku_pallet.dart';
 import '../model/bahan_baku_pallet_detail.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 
 class BahanBakuRepository {
   final ApiClient api;
@@ -66,9 +67,16 @@ class BahanBakuRepository {
     );
 
     final List<dynamic> pallets = body['data']?['pallets'] ?? [];
-    return pallets
+    final parsed = pallets
         .map((e) => BahanBakuPallet.fromJson(e as Map<String, dynamic>))
         .toList();
+    return KodeLokasiEnricher(api).enrich<BahanBakuPallet>(
+      parsed,
+      blokOf: (p) => p.blok,
+      idOf: (p) => p.idLokasi ?? 0,
+      hasKode: (p) => (p.kodeLokasi ?? '').trim().isNotEmpty,
+      withKode: (p, kode) => p.copyWith(kodeLokasi: kode),
+    );
   }
 
   /// Ambil detail pallet (list NoSak) berdasarkan NoBahanBaku dan NoPallet

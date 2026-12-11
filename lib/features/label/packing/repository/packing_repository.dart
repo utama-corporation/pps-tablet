@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../../../../core/network/api_client.dart';
 import '../model/packing_header_model.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 import '../model/packing_partial_model.dart';
 
 class PackingRepository {
@@ -54,10 +55,17 @@ class PackingRepository {
       final items = raw
           .map((e) => PackingHeader.fromJson(e as Map<String, dynamic>))
           .toList();
+      final enrichedItems = await KodeLokasiEnricher(api).enrich<PackingHeader>(
+        items,
+        blokOf: (h) => h.blok,
+        idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+        hasKode: (h) => (h.kodeLokasi ?? '').trim().isNotEmpty,
+        withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+      );
 
       final meta = (body['meta'] as Map<String, dynamic>?) ?? const {};
       return {
-        'items': items,
+        'items': enrichedItems,
         'page': meta['page'] ?? page,
         'limit': meta['limit'] ?? limit,
         'total': meta['total'] ?? items.length,

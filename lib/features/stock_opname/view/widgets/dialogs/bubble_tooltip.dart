@@ -302,7 +302,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.inventory, 'Jumlah Sak', '${detail.jumlahSak ?? "-"}'),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -312,7 +312,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.calendar_today, 'Tanggal', _formatDate(detail.dateCreate) ?? "-"),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -322,7 +322,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.calendar_today, 'Tanggal', _formatDate(detail.dateCreate) ?? "-"),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -332,7 +332,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.calendar_today, 'Tanggal', _formatDate(detail.dateCreate) ?? "-"),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -342,7 +342,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.calendar_today, 'Tanggal', _formatDate(detail.dateCreate) ?? "-"),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -353,7 +353,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.inventory, 'Pcs', '${detail.pcs ?? "-"}'),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -364,7 +364,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.inventory, 'Pcs', '${detail.pcs ?? "-"}'),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 
@@ -374,7 +374,7 @@ class _BubbleTooltipState extends State<BubbleTooltip>
           _InfoItem(Icons.calendar_today, 'Tanggal', _formatDate(detail.dateCreate) ?? "-"),
           _InfoItem(Icons.scale, 'Berat', '${detail.berat ?? "-"} kg'),
           _InfoItem(Icons.warehouse, 'Gudang', detail.namaWarehouse ?? "-"),
-          _InfoItem(Icons.location_on, 'Lokasi', detail.idLokasi ?? "-"),
+          _InfoItem(Icons.location_on, 'Lokasi', detail.lokasiDisplay),
         ];
         break;
 

@@ -47,7 +47,10 @@ class _StockOpnameExpandableCardState extends State<StockOpnameExpandableCard>
     }
   }
 
-  String _formatLokasi({String? blok, int? idLokasi}) {
+  String _formatLokasi({String? blok, int? idLokasi, String? kodeLokasi}) {
+    // KodeLokasi (MstLokasi.KodeLokasi) didahulukan bila tersedia.
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
     final hasBlok = blok != null && blok.isNotEmpty;
     final hasId = idLokasi != null && idLokasi > 0;
     if (!hasBlok && !hasId) return '-';
@@ -182,7 +185,11 @@ class _StockOpnameExpandableCardState extends State<StockOpnameExpandableCard>
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
-          _formatLokasi(blok: item.blok, idLokasi: item.idLokasi),
+          _formatLokasi(
+      blok: item.blok,
+      idLokasi: item.idLokasi,
+      kodeLokasi: item.kodeLokasi,
+    ),
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,

@@ -49,6 +49,19 @@ class WashingHeader {
 
   // 🆕 field baru dari header langsung
   final String? blok;
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final int? idLokasi;
 
   final int hasBeenPrinted;
@@ -79,6 +92,7 @@ class WashingHeader {
     this.namaMesin,
     this.noBongkarSusun,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.hasBeenPrinted = 0,
     this.used = false,
@@ -132,6 +146,7 @@ class WashingHeader {
       namaMesin: json['NamaMesin'],
       noBongkarSusun: json['NoBongkarSusun'],
       blok: json['Blok'],
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: (json['IdLokasi'] as num?)?.toInt(),
       hasBeenPrinted: (json['HasBeenPrinted'] as num?)?.toInt() ?? 0,
       used: json['Used'] == true,
@@ -161,6 +176,7 @@ class WashingHeader {
     'NamaMesin': namaMesin,
     'NoBongkarSusun': noBongkarSusun,
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
     'HasBeenPrinted': hasBeenPrinted,
     'Used': used,
@@ -189,6 +205,7 @@ class WashingHeader {
     String? namaMesin,
     String? noBongkarSusun,
     String? blok,
+    String? kodeLokasi,
     int? idLokasi,
     int? hasBeenPrinted,
     bool? used,
@@ -216,6 +233,7 @@ class WashingHeader {
       namaMesin: namaMesin ?? this.namaMesin,
       noBongkarSusun: noBongkarSusun ?? this.noBongkarSusun,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       hasBeenPrinted: hasBeenPrinted ?? this.hasBeenPrinted,
       used: used ?? this.used,

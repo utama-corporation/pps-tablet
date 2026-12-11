@@ -5,6 +5,7 @@ class SoV2Lokasi {
   const SoV2Lokasi({
     required this.blok,
     required this.locationId,
+    this.kodeLokasi = '',
     required this.description,
     required this.labelCount,
     required this.scannedCount,
@@ -13,6 +14,10 @@ class SoV2Lokasi {
 
   final String blok;
   final int locationId;
+
+  /// Kode tampilan lokasi (MstLokasi.KodeLokasi); kosong pada backend lama.
+  final String kodeLokasi;
+
   final String description;
   final int labelCount;
   final int scannedCount;
@@ -21,10 +26,18 @@ class SoV2Lokasi {
   bool get isUnknown => locationId == soV2UnknownLocationId;
   double get progress => labelCount == 0 ? 0 : scannedCount / labelCount;
 
+  /// Teks lokasi: KodeLokasi bila ada, selain itu gabungan Blok+IdLokasi.
+  String get kodeDisplay {
+    if (isUnknown) return 'Lokasi Tidak Diketahui';
+    if (kodeLokasi.isNotEmpty) return kodeLokasi;
+    return '$blok$locationId';
+  }
+
   factory SoV2Lokasi.fromJson(Map<String, dynamic> json) {
     return SoV2Lokasi(
       blok: _asString(json['blok']),
       locationId: _asInt(json['locationId'] ?? json['IdLokasi']),
+      kodeLokasi: _asString(json['kodeLokasi'] ?? json['KodeLokasi']).trim(),
       description: _asString(
         json['description'] ?? json['Description'] ?? json['Keterangan'],
       ),

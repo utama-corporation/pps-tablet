@@ -13,13 +13,58 @@ class BarangDagangLabel {
     this.receipt = '',
     this.blok = '',
     this.idLokasi = '',
+    this.kodeLokasi = '',
     this.notes = '',
   });
   final String code, name, supplier, receipt, blok, idLokasi, notes;
+  final String kodeLokasi;
   final double qty, remainingQty;
   final bool used, isPartial;
   final int printCount;
-  String get location => '$blok$idLokasi';
+  String get location {
+    final kode = kodeLokasi.trim();
+    return kode.isNotEmpty ? kode : '$blok$idLokasi';
+  }
+
+  /// Sama seperti [location], tapi '-' bila lokasi kosong (kolom LOKASI tabel).
+  String get lokasiDisplay {
+    final kode = kodeLokasi.trim();
+    if (kode.isNotEmpty) return kode;
+    if (blok.trim().isEmpty && idLokasi.trim().isEmpty) return '-';
+    return '$blok$idLokasi';
+  }
+  BarangDagangLabel copyWith({
+    String? code,
+    String? name,
+    String? supplier,
+    String? receipt,
+    String? blok,
+    String? idLokasi,
+    String? kodeLokasi,
+    String? notes,
+    double? qty,
+    double? remainingQty,
+    bool? used,
+    bool? isPartial,
+    int? printCount,
+  }) {
+    return BarangDagangLabel(
+      code: code ?? this.code,
+      name: name ?? this.name,
+      supplier: supplier ?? this.supplier,
+      qty: qty ?? this.qty,
+      remainingQty: remainingQty ?? this.remainingQty,
+      used: used ?? this.used,
+      isPartial: isPartial ?? this.isPartial,
+      printCount: printCount ?? this.printCount,
+      receipt: receipt ?? this.receipt,
+      blok: blok ?? this.blok,
+      idLokasi: idLokasi ?? this.idLokasi,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
+      notes: notes ?? this.notes,
+    );
+  }
+
   LabelUsageStatus get usageStatus => used || remainingQty <= 0
       ? LabelUsageStatus.habis
       : isPartial || remainingQty < qty
@@ -63,6 +108,7 @@ class BarangDagangLabel {
       receipt: text('NoPenerimaan'),
       blok: text('Blok'),
       idLokasi: text('IdLokasi'),
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString()?.trim() ?? '',
       notes: text('Keterangan'),
     );
   }

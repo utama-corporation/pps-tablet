@@ -8,9 +8,15 @@ import '../../../common/widgets/confirm_dialog.dart';
 import '../../../common/widgets/interactive_popover.dart';
 import '../../../common/widgets/row_action_popover.dart';
 import '../../../common/widgets/search_dropdown_field.dart';
+import '../../../common/widgets/master_printer_selector.dart';
+import '../../../core/printing/label_printer.dart';
+import '../../../core/printing/printer_target.dart';
+import '../../../core/utils/bt_print_service.dart';
+import '../../../core/utils/device_printer_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/view_model/permission_view_model.dart';
+import '../lokasi_label_pdf.dart';
 import '../model/master_blok_lokasi_models.dart';
 import '../repository/master_blok_lokasi_repository.dart';
 import '../view_model/master_blok_lokasi_view_model.dart';
@@ -34,6 +40,7 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
   final FocusNode _blokFocus = FocusNode();
   final FocusNode _lokasiFocus = FocusNode();
   final InteractivePopover _popover = InteractivePopover();
+  bool _printingLokasiLabels = false;
 
   KategoriKonfig? _jenisKategori;
   JenisOption? _jenisItem;
@@ -193,6 +200,7 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
         canDelete: _can('delete'),
         onEdit: () => _openLokasiForm(edit: row),
         onDelete: () => _confirmDeleteLokasi(row),
+        onPrint: () => _printLokasiLabels([row]),
         onClose: _popover.hide,
       ),
       preferAbove: true,
@@ -203,6 +211,57 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
       curve: Curves.easeOutBack,
       startScale: 0.94,
     );
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<PrinterTarget?> _resolveLokasiPrinterTarget() async {
+    final last = await DevicePrinterService.loadLastTarget();
+    if (last != null) return last.target;
+    final legacy = await BtPrintService.loadSavedPrinter();
+    if (legacy != null &&
+        RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(legacy.mac)) {
+      return BtPrinterTarget(mac: legacy.mac, name: legacy.name);
+    }
+    if (!mounted) return null;
+    final outcome = await MasterPrinterSelector.show(context: context);
+    return outcome?.target;
+  }
+
+  /// Cetak label lokasi (QR berisi KodeLokasi + teks kode di bawahnya)
+  /// untuk [rows] — satu lokasi satu label.
+  Future<void> _printLokasiLabels(List<LokasiRow> rows) async {
+    if (_printingLokasiLabels || rows.isEmpty) return;
+    setState(() => _printingLokasiLabels = true);
+    try {
+      final bytes = await buildLokasiLabelPdf(rows);
+      final target = await _resolveLokasiPrinterTarget();
+      if (!mounted) return;
+      if (target == null) {
+        _snack('Pilih printer terlebih dahulu.');
+        return;
+      }
+      String? printError;
+      final ok = await LabelPrinter.forTarget(target).printPdf(
+        bytes,
+        onError: (e) => printError = e,
+      );
+      if (!mounted) return;
+      _snack(
+        ok
+            ? 'Label lokasi terkirim ke printer (${rows.length} lokasi)'
+            : (printError ?? 'Gagal mengirim ke printer'),
+      );
+    } catch (e) {
+      if (mounted) _snack(apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _printingLokasiLabels = false);
+    }
   }
 
   Future<void> _confirmDeleteLokasi(LokasiRow row) async {
@@ -555,6 +614,17 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
                   ],
                 ),
               ),
+              if (lokasis.isNotEmpty) ...[
+                IconButton.filledTonal(
+                  key: const ValueKey('lokasi-print-all'),
+                  tooltip: 'Cetak semua label lokasi',
+                  onPressed: _printingLokasiLabels
+                      ? null
+                      : () => _printLokasiLabels(lokasis),
+                  icon: const Icon(Icons.print_outlined),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (_can('create'))
                 FilledButton.icon(
                   key: const ValueKey('lokasi-add'),

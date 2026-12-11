@@ -26,6 +26,19 @@ class GilinganHeader {
   final int idGilingan;        // IdGilingan
   final String? namaGilingan;  // NamaGilingan (join MstGilingan)
   final String? blok;          // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final String? idLokasi;      // IdLokasi (stringified)
   final double? berat;         // Berat (sudah dikurangi partial sesuai service)
   final int idStatus;          // IdStatus (0 / 1)
@@ -48,6 +61,7 @@ class GilinganHeader {
     required this.idGilingan,
     this.namaGilingan,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.berat,
     required this.idStatus,
@@ -101,6 +115,7 @@ class GilinganHeader {
       idGilingan: _toInt(json['IdGilingan']),
       namaGilingan: json['NamaGilingan'],
       blok: json['Blok'],
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: json['IdLokasi']?.toString(),
       berat: _toDouble(json['Berat']),
       idStatus: _toInt(json['IdStatus']),
@@ -121,6 +136,7 @@ class GilinganHeader {
     'IdGilingan': idGilingan,
     'NamaGilingan': namaGilingan,
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
     'Berat': berat,
     'IdStatus': idStatus,
@@ -139,6 +155,7 @@ class GilinganHeader {
     int? idGilingan,
     String? namaGilingan,
     String? blok,
+    String? kodeLokasi,
     String? idLokasi,
     double? berat,
     int? idStatus,
@@ -156,6 +173,7 @@ class GilinganHeader {
       idGilingan: idGilingan ?? this.idGilingan,
       namaGilingan: namaGilingan ?? this.namaGilingan,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       berat: berat ?? this.berat,
       idStatus: idStatus ?? this.idStatus,

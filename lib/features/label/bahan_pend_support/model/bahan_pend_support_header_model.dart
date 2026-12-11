@@ -37,6 +37,7 @@ class BahanPendukungHeader {
   final int hasBeenPrinted;
   final String? blok;
   final int? idLokasi;
+  final String? kodeLokasi;
   final String? noPenerimaan;
 
   /// Terisi backend dari `DateUsage IS NOT NULL` (label sudah terpakai penuh).
@@ -68,11 +69,16 @@ class BahanPendukungHeader {
 
   /// "A-01" — lokasi gabungan Blok + IdLokasi, atau "-" kalau keduanya kosong.
   String get lokasi {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
     final hasBlok = (blok ?? '').trim().isNotEmpty;
     final hasLokasi = idLokasi != null;
     if (!hasBlok && !hasLokasi) return '-';
     return '${(blok ?? '').trim()}${(idLokasi ?? '').toString().trim()}';
   }
+
+  /// Alias [lokasi] untuk konsistensi dengan model label lain.
+  String get lokasiDisplay => lokasi;
 
   const BahanPendukungHeader({
     required this.noBahanPendukung,
@@ -86,6 +92,7 @@ class BahanPendukungHeader {
     this.hasBeenPrinted = 0,
     this.blok,
     this.idLokasi,
+    this.kodeLokasi,
     this.noPenerimaan,
     this.used = false,
   });
@@ -134,6 +141,7 @@ class BahanPendukungHeader {
       hasBeenPrinted: _toInt(json['HasBeenPrinted']),
       blok: _toStr(json['Blok']),
       idLokasi: json['IdLokasi'] == null ? null : _toInt(json['IdLokasi']),
+      kodeLokasi: _toStr(json['KodeLokasi'] ?? json['kodeLokasi']),
       noPenerimaan: _toStr(json['NoPenerimaan']),
       used: _toBool(json['Used']),
     );
@@ -142,6 +150,7 @@ class BahanPendukungHeader {
   BahanPendukungHeader copyWith({
     int? hasBeenPrinted,
     bool? used,
+    String? kodeLokasi,
   }) {
     return BahanPendukungHeader(
       noBahanPendukung: noBahanPendukung,
@@ -155,6 +164,7 @@ class BahanPendukungHeader {
       hasBeenPrinted: hasBeenPrinted ?? this.hasBeenPrinted,
       blok: blok,
       idLokasi: idLokasi,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       noPenerimaan: noPenerimaan,
       used: used ?? this.used,
     );

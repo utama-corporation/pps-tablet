@@ -36,6 +36,19 @@ class FurnitureWipHeader {
   final int isPartial;     // IsPartial (0 / 1)
   final int? idWarna;      // IdWarna
   final String? blok;      // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final String? idLokasi;  // IdLokasi (stringified)
 
   // 🔹 Info sumber produksi
@@ -58,6 +71,7 @@ class FurnitureWipHeader {
     required this.isPartial,
     this.idWarna,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.outputType,
     this.outputCode,
@@ -121,6 +135,7 @@ class FurnitureWipHeader {
       isPartial: _toInt(json['IsPartial']),
       idWarna: json['IdWarna'] != null ? _toInt(json['IdWarna']) : null,
       blok: json['Blok'],
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: json['IdLokasi']?.toString(),
 
       // 🔹 mapping kolom baru dari API
@@ -142,6 +157,7 @@ class FurnitureWipHeader {
     'IsPartial': isPartial,
     'IdWarna': idWarna,
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
 
     'OutputType': outputType,
@@ -161,6 +177,7 @@ class FurnitureWipHeader {
     int? isPartial,
     int? idWarna,
     String? blok,
+    String? kodeLokasi,
     String? idLokasi,
     String? outputType,
     String? outputCode,
@@ -178,6 +195,7 @@ class FurnitureWipHeader {
       isPartial: isPartial ?? this.isPartial,
       idWarna: idWarna ?? this.idWarna,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       outputType: outputType ?? this.outputType,
       outputCode: outputCode ?? this.outputCode,

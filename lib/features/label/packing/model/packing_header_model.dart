@@ -33,6 +33,19 @@ class PackingHeader {
   final int isPartial;        // IsPartial (0 / 1)
   final int? idWarehouse;     // IdWarehouse (boleh null)
   final String? blok;         // Blok
+  final String? kodeLokasi; // KodeLokasi (MstLokasi.KodeLokasi); null di backend lama
+
+  /// Teks lokasi untuk tampilan: KodeLokasi (MstLokasi.KodeLokasi)
+  /// bila terisi, selain itu gabungan Blok+IdLokasi, atau '-' bila
+  /// keduanya kosong. Blok/IdLokasi tetap dipertahankan sebagai kunci.
+  String get lokasiDisplay {
+    final kode = (kodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    final blokText = (blok ?? '').trim();
+    final idText = (idLokasi ?? '').toString().trim();
+    if (blokText.isEmpty && idText.isEmpty) return '-';
+    return '$blokText$idText';
+  }
   final String? idLokasi;     // IdLokasi (stringified)
 
   // 🔹 Info sumber produksi
@@ -61,6 +74,7 @@ class PackingHeader {
     required this.isPartial,
     this.idWarehouse,
     this.blok,
+    this.kodeLokasi,
     this.idLokasi,
     this.outputType,
     this.outputCode,
@@ -130,6 +144,7 @@ class PackingHeader {
       idWarehouse:
       json['IdWarehouse'] != null ? _toInt(json['IdWarehouse']) : null,
       blok: json['Blok']?.toString(),
+      kodeLokasi: (json['KodeLokasi'] ?? json['kodeLokasi'])?.toString(),
       idLokasi: json['IdLokasi']?.toString(),
       outputType: json['OutputType']?.toString(),
       outputCode: json['OutputCode']?.toString(),
@@ -149,6 +164,7 @@ class PackingHeader {
     'IsPartial': isPartial,
     'IdWarehouse': idWarehouse,
     'Blok': blok,
+    'KodeLokasi': kodeLokasi,
     'IdLokasi': idLokasi,
     'OutputType': outputType,
     'OutputCode': outputCode,
@@ -167,6 +183,7 @@ class PackingHeader {
     int? isPartial,
     int? idWarehouse,
     String? blok,
+    String? kodeLokasi,
     String? idLokasi,
     String? outputType,
     String? outputCode,
@@ -184,6 +201,7 @@ class PackingHeader {
       isPartial: isPartial ?? this.isPartial,
       idWarehouse: idWarehouse ?? this.idWarehouse,
       blok: blok ?? this.blok,
+      kodeLokasi: kodeLokasi ?? this.kodeLokasi,
       idLokasi: idLokasi ?? this.idLokasi,
       outputType: outputType ?? this.outputType,
       outputCode: outputCode ?? this.outputCode,

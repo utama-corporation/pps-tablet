@@ -1,5 +1,6 @@
 import '../../../../core/network/api_client.dart';
 import '../model/barang_dagang_label.dart';
+import '../../shared/kode_lokasi_enricher.dart';
 
 class BarangDagangLabelRepository {
   BarangDagangLabelRepository({required this.api});
@@ -39,8 +40,15 @@ class BarangDagangLabelRepository {
               BarangDagangLabel.fromJson(Map<String, dynamic>.from(row as Map)),
         )
         .toList();
+    final enrichedItems = await KodeLokasiEnricher(api).enrich<BarangDagangLabel>(
+      items,
+      blokOf: (h) => h.blok,
+      idOf: (h) => int.tryParse('${h.idLokasi}') ?? 0,
+      hasKode: (h) => h.kodeLokasi.trim().isNotEmpty,
+      withKode: (h, kode) => h.copyWith(kodeLokasi: kode),
+    );
     return BarangDagangLabelPage(
-      items: List.unmodifiable(items),
+      items: List.unmodifiable(enrichedItems),
       page: count('page', page, minimum: 1),
       totalPages: count('totalPages', 1, minimum: 1),
       total: count('total', items.length),

@@ -53,7 +53,8 @@ class LokasiDropdown extends StatelessWidget {
           // label tampilan
           itemAsString: (l) {
             if (l.idLokasi == '__SEMUA__') return 'Lokasi (Semua)';
-            return l.idLokasi.isEmpty ? l.blok : '${l.blok}${l.idLokasi}';
+            // KodeLokasi bila ada, selain itu Blok+IdLokasi.
+            return l.displayText;
           },
 
           // pastikan equality berdasarkan blok+id
@@ -62,9 +63,7 @@ class LokasiDropdown extends StatelessWidget {
           // pencarian fleksibel
           filterFn: (l, filter) {
             final q = filter.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
-            final k1 = ('${l.blok}${l.idLokasi}')
-                .toLowerCase()
-                .replaceAll(RegExp(r'[\s\-_]'), '');
+            final k1 = l.searchKey;
             final k2 = l.blok.toLowerCase();
             return k1.contains(q) || k2.contains(q);
           },

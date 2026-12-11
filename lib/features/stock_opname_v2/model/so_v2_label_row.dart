@@ -19,7 +19,35 @@ class SoV2LabelRow {
   final bool isLocationMismatch;
   final String? scannedBlok;
   final int? scannedLocationId;
+
+  /// KodeLokasi (MstLokasi.KodeLokasi) dari lokasi hasil scan; null pada
+  /// backend lama.
+  final String? scannedKodeLokasi;
+
+  /// Username pelaku scan hasil ini (audit trail perpindahan/scan).
+  /// Diisi dari respons REST bila backend mengirimnya, atau dari event
+  /// realtime `stock_opname_hasil_inserted` (scannedByUsername).
+  final String? scannedByUsername;
+
+  /// Username pelaku penghapusan hasil scan terakhir baris ini (setelah
+  /// scan dihapus, mis. perbaikan mismatch) — untuk jejak audit di UI.
+  final String? deletedByUsername;
+
+  /// Waktu scan (DateTimeScan) sebagai teks ISO dari backend, bila dikirim.
+  final String? scannedAt;
+
+  /// Sumber input hasil scan: 'manual' (ketikan) atau 'scan' (kamera).
+  final String? inputSource;
+
   final Map<String, dynamic> raw;
+
+  /// Teks lokasi hasil scan: KodeLokasi bila ada, selain itu Blok+IdLokasi.
+  String get scannedDisplay {
+    final kode = (scannedKodeLokasi ?? '').trim();
+    if (kode.isNotEmpty) return kode;
+    if (scannedBlok == null || scannedLocationId == null) return 'lain';
+    return '$scannedBlok$scannedLocationId';
+  }
 
   static const _excludedKeys = {
     'NoSO',
@@ -27,9 +55,23 @@ class SoV2LabelRow {
     'IdJenisPlastik',
     'IdLokasi',
     'Blok',
+    'KodeLokasi',
     'IdBonggolan',
     'ScannedBlok',
     'ScannedIdLokasi',
+    'ScannedKodeLokasi',
+    'ScannedByUsername',
+    'scannedByUsername',
+    'ScannedBy',
+    'scannedBy',
+    'DeletedByUsername',
+    'deletedByUsername',
+    'DeletedBy',
+    'ScannedAt',
+    'scannedAt',
+    'DateTimeScan',
+    'InputSource',
+    'inputSource',
     'isLocationMismatch',
   };
 
@@ -40,6 +82,11 @@ class SoV2LabelRow {
     this.isLocationMismatch = false,
     this.scannedBlok,
     this.scannedLocationId,
+    this.scannedKodeLokasi,
+    this.scannedByUsername,
+    this.deletedByUsername,
+    this.scannedAt,
+    this.inputSource,
     required this.raw,
   });
 
@@ -53,6 +100,34 @@ class SoV2LabelRow {
     final scannedLocationId = scannedLocationIdRaw is num
         ? scannedLocationIdRaw.toInt()
         : int.tryParse('$scannedLocationIdRaw');
+    final scannedKodeRaw = json['ScannedKodeLokasi']?.toString().trim() ?? '';
+    final scannedKodeLokasi = scannedKodeRaw.isEmpty ? null : scannedKodeRaw;
+
+    String? firstUserOf(List<String> keys) {
+      for (final key in keys) {
+        final v = json[key]?.toString().trim();
+        if (v != null && v.isNotEmpty) return v;
+      }
+      return null;
+    }
+
+    final scannedByUsername = firstUserOf(const [
+      'ScannedByUsername',
+      'scannedByUsername',
+      'ScannedBy',
+      'scannedBy',
+    ]);
+    final deletedByUsername = firstUserOf(const [
+      'DeletedByUsername',
+      'deletedByUsername',
+      'DeletedBy',
+    ]);
+    final scannedAt = firstUserOf(const [
+      'ScannedAt',
+      'scannedAt',
+      'DateTimeScan',
+    ]);
+    final inputSource = firstUserOf(const ['InputSource', 'inputSource']);
 
     // Kategori bahan baku punya NoBahanBaku dan NoPallet sebagai field
     // terpisah, tapi label fisiknya adalah gabungan keduanya.
@@ -66,6 +141,11 @@ class SoV2LabelRow {
         isLocationMismatch: isLocationMismatch,
         scannedBlok: scannedBlok,
         scannedLocationId: scannedLocationId,
+        scannedKodeLokasi: scannedKodeLokasi,
+        scannedByUsername: scannedByUsername,
+        deletedByUsername: deletedByUsername,
+        scannedAt: scannedAt,
+        inputSource: inputSource,
         raw: json,
       );
     }
@@ -81,6 +161,11 @@ class SoV2LabelRow {
       isLocationMismatch: isLocationMismatch,
       scannedBlok: scannedBlok,
       scannedLocationId: scannedLocationId,
+      scannedKodeLokasi: scannedKodeLokasi,
+      scannedByUsername: scannedByUsername,
+      deletedByUsername: deletedByUsername,
+      scannedAt: scannedAt,
+      inputSource: inputSource,
       raw: json,
     );
   }
@@ -128,6 +213,10 @@ class SoV2LabelRow {
     bool isLocationMismatch = false,
     String? scannedBlok,
     int? scannedLocationId,
+    String? scannedKodeLokasi,
+    String? scannedByUsername,
+    String? scannedAt,
+    String? inputSource,
   }) {
     if (isScanned) return this;
     return SoV2LabelRow(
@@ -137,18 +226,24 @@ class SoV2LabelRow {
       isLocationMismatch: isLocationMismatch,
       scannedBlok: scannedBlok,
       scannedLocationId: scannedLocationId,
+      scannedKodeLokasi: scannedKodeLokasi,
+      scannedByUsername: scannedByUsername,
+      scannedAt: scannedAt,
+      inputSource: inputSource,
       raw: raw,
     );
   }
 
   /// Kebalikan dari [markScanned] — dipakai setelah hasil scan dihapus
   /// (mis. untuk perbaiki label yang salah lokasi lalu discan ulang).
-  SoV2LabelRow unmarkScanned() {
+  /// [deletedByUsername] disimpan sebagai jejak audit penghapusan.
+  SoV2LabelRow unmarkScanned({String? deletedByUsername}) {
     if (!isScanned) return this;
     return SoV2LabelRow(
       primaryKey: primaryKey,
       primaryValue: primaryValue,
       isScanned: false,
+      deletedByUsername: deletedByUsername,
       raw: raw,
     );
   }

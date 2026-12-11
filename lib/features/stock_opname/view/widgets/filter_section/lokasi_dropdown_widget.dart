@@ -79,20 +79,30 @@ class _LokasiDropdownWidgetState extends State<LokasiDropdownWidget> {
             return _LokasiOption(
               blok: e.blok.isEmpty ? null : e.blok,
               idLokasi: parsedId,
-              label: _composeLabel(e.blok, parsedId),
+              // KodeLokasi bila ada, selain itu Blok+IdLokasi.
+              label: e.kodeLokasi.isNotEmpty
+                  ? e.kodeLokasi
+                  : _composeLabel(e.blok, parsedId),
             );
           }),
         ];
 
-        // Tentukan selected berdasarkan state saat ini
-        final selected = _selectedOption == null
-            ? options.firstWhere(
+        // Tentukan selected berdasarkan state saat ini. Selalu resolve ke
+        // opsi dari daftar (yang labelnya sudah KodeLokasi-aware) agar teks
+        // terpilih tidak kembali ke gabungan blok+idlokasi.
+        final selected = options.firstWhere(
               (o) =>
-          o.blok == widget.selectedBlok &&
-              o.idLokasi == widget.selectedIdLokasi,
-          orElse: () => options.first,
-        )
-            : _selectedOption!;
+                  o.blok == (_selectedOption?.blok ?? widget.selectedBlok) &&
+                  o.idLokasi ==
+                      (_selectedOption?.idLokasi ?? widget.selectedIdLokasi),
+              orElse: () => _selectedOption ??
+                  options.firstWhere(
+                    (o) =>
+                        o.blok == widget.selectedBlok &&
+                        o.idLokasi == widget.selectedIdLokasi,
+                    orElse: () => options.first,
+                  ),
+            );
 
         return SearchDropdownField<_LokasiOption>(
           items: options,

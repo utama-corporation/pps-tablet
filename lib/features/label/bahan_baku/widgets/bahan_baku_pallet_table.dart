@@ -228,7 +228,7 @@ class _BahanBakuPalletTableState extends State<BahanBakuPalletTable> {
         cellBuilder: (context, pallet, rowState) {
           final isDisabled = pallet.isEmpty;
           return Text(
-            _formatBlokLokasi(pallet.blok, pallet.idLokasi),
+            pallet.lokasiDisplay,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -423,13 +423,6 @@ class _BahanBakuPalletTableState extends State<BahanBakuPalletTable> {
     );
   }
 
-  String _formatBlokLokasi(String? blok, int? idLokasi) {
-    final hasBlok = blok != null && blok.trim().isNotEmpty;
-    final hasLokasi = idLokasi != null && idLokasi > 0;
-
-    if (!hasBlok && !hasLokasi) return '-';
-    return '${blok ?? ''}${idLokasi ?? ''}';
-  }
 
   bool _isQCCompleted(BahanBakuPallet pallet) {
     return (pallet.tenggelam != null) ||

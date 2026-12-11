@@ -2,6 +2,7 @@ import 'package:pps_tablet/core/network/api_client.dart';
 
 import '../model/mapping_blok_model.dart';
 import '../model/mapping_label_model.dart';
+import '../../label/shared/kode_lokasi_enricher.dart';
 import '../model/mapping_lokasi_model.dart';
 export '../model/mapping_lokasi_model.dart' show MasterKategori, MasterJenis;
 
@@ -116,13 +117,34 @@ class MappingRepository {
     final raw = body['history'];
     if (raw is! List) throw Exception('Format data riwayat label tidak sesuai');
 
+    var items = raw
+        .map(
+          (e) => MappingLabelHistoryItem.fromJson(e as Map<String, dynamic>),
+        )
+        .toList();
+
+    // Endpoint history hanya mengirim Blok+IdLokasi; lengkapi KodeLokasi
+    // before/after dari master Mapping supaya jejak perpindahan terbaca
+    // sebagai kode (mis. U1_I -> U1_J), bukan angka mentah (U35 -> U36).
+    final enricher = KodeLokasiEnricher(api);
+    items = await enricher.enrich<MappingLabelHistoryItem>(
+      items,
+      blokOf: (h) => h.beforeBlok,
+      idOf: (h) => h.beforeIdLokasi ?? 0,
+      hasKode: (h) => (h.beforeKodeLokasi ?? '').trim().isNotEmpty,
+      withKode: (h, kode) => h.copyWith(beforeKodeLokasi: kode),
+    );
+    items = await enricher.enrich<MappingLabelHistoryItem>(
+      items,
+      blokOf: (h) => h.afterBlok,
+      idOf: (h) => h.afterIdLokasi ?? 0,
+      hasKode: (h) => (h.afterKodeLokasi ?? '').trim().isNotEmpty,
+      withKode: (h, kode) => h.copyWith(afterKodeLokasi: kode),
+    );
+
     return MappingLabelHistoryResult(
       labelCode: (body['labelCode'] ?? labelCode).toString(),
-      history: raw
-          .map(
-            (e) => MappingLabelHistoryItem.fromJson(e as Map<String, dynamic>),
-          )
-          .toList(),
+      history: items,
     );
   }
 }
