@@ -8,16 +8,11 @@ import 'package:provider/provider.dart';
 import 'package:vibration/vibration.dart';
 
 import '../../../core/network/api_errors.dart';
-import '../../../../core/view_model/permission_view_model.dart';
 import '../model/so_v2_failed_scan.dart';
 import '../model/so_v2_models.dart';
 import '../repository/so_v2_repository.dart';
 import '../view_model/so_v2_failed_scan_view_model.dart';
 import 'so_v2_category_style.dart';
-
-/// Permission untuk input label manual (ketikan) — ditegakkan juga di
-/// backend (403), gate di sini hanya soal visibilitas tombol.
-const _kManualInputPermission = 'stockopname:manual-input';
 
 class SoV2ScanScreen extends StatefulWidget {
   const SoV2ScanScreen({
@@ -90,9 +85,6 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
   }
 
   Future<void> _showManualInput() async {
-    if (!context.read<PermissionViewModel>().can(_kManualInputPermission)) {
-      return;
-    }
     final controller = TextEditingController();
     final label = await showDialog<String>(
       context: context,
@@ -366,9 +358,6 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canManualInput = context
-        .watch<PermissionViewModel>()
-        .can(_kManualInputPermission);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -436,14 +425,14 @@ class _SoV2ScanScreenState extends State<SoV2ScanScreen> {
             ),
         ],
       ),
-      floatingActionButton: canManualInput
-          ? FloatingActionButton(
-              backgroundColor: soV2ThemeBlue,
-              foregroundColor: Colors.white,
-              onPressed: _isProcessing ? null : _showManualInput,
-              child: const Icon(Icons.keyboard),
-            )
-          : null,
+      // Input manual terbuka untuk semua user; backend tetap mencatat
+      // sumbernya (InputSource = 'manual') untuk audit.
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: soV2ThemeBlue,
+        foregroundColor: Colors.white,
+        onPressed: _isProcessing ? null : _showManualInput,
+        child: const Icon(Icons.keyboard),
+      ),
     );
   }
 }

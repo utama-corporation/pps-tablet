@@ -401,8 +401,16 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
             )
           else if (viewModel.groups.isEmpty)
             const _InlineEmpty(message: 'Belum ada label pada lokasi ini.')
+          else if (viewModel.search.isNotEmpty &&
+              soV2SearchVisibleGroups(viewModel.groups).isEmpty)
+            const _InlineEmpty(
+              message:
+                  'Tidak ada label sudah discan yang cocok. Label yang belum discan tidak ditampilkan saat mencari.',
+            )
           else ...[
-            for (final group in viewModel.groups)
+            for (final group in viewModel.search.isEmpty
+                ? viewModel.groups
+                : soV2SearchVisibleGroups(viewModel.groups))
               _LabelGroupCard(group: group, unit: viewModel.unit),
             if (viewModel.isLoadingMore)
               const Padding(
@@ -430,6 +438,21 @@ class _SoV2DetailScreenState extends State<SoV2DetailScreen> {
     );
   }
 }
+
+/// Saat mencari, hanya label yang sudah discan yang ditampilkan: hasil cari
+/// atas label belum discan (meski disensor) bisa dipakai menebak nomornya
+/// sedikit demi sedikit lalu diketik lewat input manual.
+List<SoV2LabelGroup> soV2SearchVisibleGroups(List<SoV2LabelGroup> groups) => [
+  for (final g in groups)
+    if (g.labels.any((l) => l.isScanned))
+      SoV2LabelGroup(
+        typeId: g.typeId,
+        typeName: g.typeName,
+        labelCount: g.labelCount,
+        totalQuantity: g.totalQuantity,
+        labels: [for (final l in g.labels) if (l.isScanned) l],
+      ),
+];
 
 class _LabelGroupCard extends StatelessWidget {
   const _LabelGroupCard({required this.group, required this.unit});
@@ -535,7 +558,7 @@ class _LabelRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              label.primaryValue,
+              label.displayValue,
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 13.5,

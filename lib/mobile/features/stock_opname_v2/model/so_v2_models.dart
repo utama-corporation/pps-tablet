@@ -68,6 +68,29 @@ class SoV2MyLokasi {
   }
 }
 
+/// Sensor nomor label untuk label yang belum discan: awalan jenis (sampai
+/// titik pertama, mis. "B.") dan 3 karakter terakhir nomor tetap terlihat,
+/// sisanya "•". Akhiran pallet ("-7") ikut dipertahankan.
+///   B.0000013157   -> B.•••••••157
+///   A.0000002753-7 -> A.•••••••753-7
+String maskSoV2LabelNo(String value) {
+  final v = value.trim();
+  if (v.isEmpty) return v;
+  final suffixMatch = RegExp(r'-\d+$').firstMatch(v);
+  final suffix = suffixMatch?.group(0) ?? '';
+  final base = suffix.isEmpty ? v : v.substring(0, v.length - suffix.length);
+  final dot = base.indexOf('.');
+  final prefix = dot >= 0 ? base.substring(0, dot + 1) : '';
+  final body = base.substring(prefix.length);
+  const keep = 3;
+  if (body.length <= keep) {
+    // Nomor terlalu pendek: sembunyikan semua kecuali karakter terakhir.
+    if (body.length <= 1) return '$prefix${'•' * body.length}$suffix';
+    return '$prefix${'•' * (body.length - 1)}${body.substring(body.length - 1)}$suffix';
+  }
+  return '$prefix${'•' * (body.length - keep)}${body.substring(body.length - keep)}$suffix';
+}
+
 class SoV2LabelRow {
   const SoV2LabelRow({
     required this.primaryValue,
@@ -90,6 +113,11 @@ class SoV2LabelRow {
   final String primaryValue;
   final bool isScanned;
   final Map<String, dynamic> raw;
+
+  /// Nomor yang ditampilkan di HP: label yang belum discan disensor supaya
+  /// tidak bisa disalin lewat input manual (lihat [maskSoV2LabelNo]).
+  String get displayValue =>
+      isScanned ? primaryValue : maskSoV2LabelNo(primaryValue);
 
   factory SoV2LabelRow.fromJson(Map<String, dynamic> json) {
     final noBahanBaku = json['NoBahanBaku'];
