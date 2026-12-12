@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pps_tablet/features/mapping/model/mapping_lokasi_model.dart';
 
 import '../../../core/network/api_error.dart';
+import '../lokasi_label_tree.dart';
 import '../model/master_blok_lokasi_models.dart';
 import '../repository/master_blok_lokasi_repository.dart';
 
@@ -96,6 +97,14 @@ class MasterBlokLokasiViewModel extends ChangeNotifier {
             .where((l) => l.idLokasi == row.idLokasiInduk)
             .firstOrNull
             ?.label;
+
+  /// [row] beserta semua sublokasinya (tanpa filter cari), induk dulu —
+  /// untuk cetak label massal per induk.
+  List<LokasiRow> lokasiWithSublokasi(LokasiRow row) =>
+      lokasiWithDescendants(row, _lokasis);
+
+  /// Semua lokasi blok terpilih (tanpa filter cari).
+  List<LokasiRow> get allLokasiRows => List.unmodifiable(_lokasis);
 
   List<LokasiJenisRow> get lokasiJenis => List.unmodifiable(_lokasiJenis);
 

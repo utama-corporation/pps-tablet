@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../../../common/widgets/atlas_data_table.dart';
@@ -11,12 +12,13 @@ import '../../../common/widgets/search_dropdown_field.dart';
 import '../../../common/widgets/master_printer_selector.dart';
 import '../../../core/printing/label_printer.dart';
 import '../../../core/printing/printer_target.dart';
-import '../../../core/utils/bt_print_service.dart';
-import '../../../core/utils/device_printer_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/view_model/permission_view_model.dart';
 import '../lokasi_label_pdf.dart';
+import '../lokasi_label_print_flow.dart';
+import '../lokasi_label_tree.dart';
+import 'lokasi_bulk_print_dialog.dart';
 import '../model/master_blok_lokasi_models.dart';
 import '../repository/master_blok_lokasi_repository.dart';
 import '../view_model/master_blok_lokasi_view_model.dart';
@@ -188,6 +190,7 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
     final screenHeight = MediaQuery.of(context).size.height;
     final adaptiveMaxHeight =
         (screenHeight - 32).clamp(220.0, 560.0).toDouble();
+    final group = vm.lokasiWithSublokasi(row);
     _popover.show(
       context: context,
       globalPosition: position,
@@ -201,6 +204,13 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
         onEdit: () => _openLokasiForm(edit: row),
         onDelete: () => _confirmDeleteLokasi(row),
         onPrint: () => _printLokasiLabels([row]),
+        onPrintGroup: group.length > 1
+            ? () => _openBulkPrint(
+                title: 'Cetak label ${row.label} + sublokasi',
+                rows: group,
+              )
+            : null,
+        printGroupLabel: 'Cetak induk + sublokasi (${group.length})',
         onClose: _popover.hide,
       ),
       preferAbove: true,
@@ -215,22 +225,91 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<PrinterTarget?> _resolveLokasiPrinterTarget() async {
-    final last = await DevicePrinterService.loadLastTarget();
-    if (last != null) return last.target;
-    final legacy = await BtPrintService.loadSavedPrinter();
-    if (legacy != null &&
-        RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(legacy.mac)) {
-      return BtPrinterTarget(mac: legacy.mac, name: legacy.name);
-    }
+  Future<PrinterTarget?> _pickLokasiPrinter(PrinterTarget? current) async {
     if (!mounted) return null;
-    final outcome = await MasterPrinterSelector.show(context: context);
+    final outcome = await MasterPrinterSelector.show(
+      context: context,
+      currentMac: current?.identifier,
+    );
     return outcome?.target;
+  }
+
+  /// Cetak gagal: tampilkan pesan + printer yang dicoba, tawarkan ganti
+  /// printer (cetak lokasi tidak lewat layar preview yang punya tombol ganti).
+  Future<bool> _offerOtherLokasiPrinter(
+    String error,
+    PrinterTarget failed,
+  ) async {
+    if (!mounted) return false;
+    final kind = failed is NetworkPrinterTarget ? 'Jaringan' : 'Bluetooth';
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cetak label lokasi gagal'),
+        content: SingleChildScrollView(
+          child: Text(
+            'Printer: ${failed.name} ($kind · ${failed.identifier})\n\n$error',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Tutup'),
+          ),
+          FilledButton(
+            key: const ValueKey('lokasi-print-other-printer'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Pilih printer lain'),
+          ),
+        ],
+      ),
+    );
+    return choice ?? false;
+  }
+
+  /// Cetak massal: pilih label (centang) + tujuan Thermal / PDF A4.
+  Future<void> _openBulkPrint({
+    required String title,
+    required List<LokasiRow> rows,
+  }) async {
+    if (_printingLokasiLabels || rows.isEmpty) return;
+    final saved = await loadSavedLokasiPrinterTarget();
+    if (!mounted) return;
+    final all = vm.allLokasiRows;
+    final req = await LokasiBulkPrintDialog.show(
+      context,
+      title: title,
+      rows: rows,
+      depthOf: (r) => lokasiDepth(r, all),
+      thermalPrinterName: saved?.name,
+    );
+    if (req == null || !mounted) return;
+    switch (req.output) {
+      case LokasiPrintOutput.thermal:
+        await _printLokasiLabels(req.rows);
+      case LokasiPrintOutput.a4:
+        await _exportLokasiLabelsA4(req.rows, title);
+    }
+  }
+
+  /// PDF A4 grid label lokasi, dibuka di dialog cetak Android (bisa cetak ke
+  /// printer kantor atau disimpan/dibagikan sebagai PDF).
+  Future<void> _exportLokasiLabelsA4(List<LokasiRow> rows, String name) async {
+    if (_printingLokasiLabels || rows.isEmpty) return;
+    setState(() => _printingLokasiLabels = true);
+    try {
+      final bytes = await buildLokasiLabelA4Pdf(rows);
+      await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
+    } catch (e) {
+      _snack('Gagal membuat PDF label lokasi: $e');
+    } finally {
+      if (mounted) setState(() => _printingLokasiLabels = false);
+    }
   }
 
   /// Cetak label lokasi (QR berisi KodeLokasi + teks kode di bawahnya)
@@ -240,23 +319,31 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
     setState(() => _printingLokasiLabels = true);
     try {
       final bytes = await buildLokasiLabelPdf(rows);
-      final target = await _resolveLokasiPrinterTarget();
+      final result = await LokasiLabelPrintFlow(
+        loadSaved: loadSavedLokasiPrinterTarget,
+        pickPrinter: _pickLokasiPrinter,
+        offerOtherPrinter: _offerOtherLokasiPrinter,
+        send: (target) async {
+          _snack('Mencetak ke ${target.name}…');
+          String? printError;
+          final ok = await LabelPrinter.forTarget(target).printPdf(
+            bytes,
+            onError: (e) => printError = e,
+          );
+          return ok ? null : (printError ?? 'Gagal mengirim ke printer');
+        },
+      ).run();
       if (!mounted) return;
-      if (target == null) {
-        _snack('Pilih printer terlebih dahulu.');
-        return;
+      switch (result) {
+        case LokasiPrintSuccess(:final target):
+          _snack(
+            'Label lokasi terkirim ke ${target.name} (${rows.length} lokasi)',
+          );
+        case LokasiPrintCancelled():
+          _snack('Pilih printer terlebih dahulu.');
+        case LokasiPrintFailed():
+          break; // pesan sudah ditampilkan di dialog gagal
       }
-      String? printError;
-      final ok = await LabelPrinter.forTarget(target).printPdf(
-        bytes,
-        onError: (e) => printError = e,
-      );
-      if (!mounted) return;
-      _snack(
-        ok
-            ? 'Label lokasi terkirim ke printer (${rows.length} lokasi)'
-            : (printError ?? 'Gagal mengirim ke printer'),
-      );
     } catch (e) {
       if (mounted) _snack(apiErrorMessage(e));
     } finally {
@@ -620,7 +707,10 @@ class _MasterBlokLokasiScreenState extends State<MasterBlokLokasiScreen> {
                   tooltip: 'Cetak semua label lokasi',
                   onPressed: _printingLokasiLabels
                       ? null
-                      : () => _printLokasiLabels(lokasis),
+                      : () => _openBulkPrint(
+                          title: 'Cetak label lokasi blok $blok',
+                          rows: lokasis,
+                        ),
                   icon: const Icon(Icons.print_outlined),
                 ),
                 const SizedBox(width: 8),
