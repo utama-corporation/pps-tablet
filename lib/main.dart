@@ -290,7 +290,9 @@ class MyApp extends StatelessWidget {
           ),
         ),
         ChangeNotifierProvider(
-          create: (_) => PermissionViewModel()..loadPermissions(),
+          create: (_) => PermissionViewModel()
+            ..loadPermissions()
+            ..refreshFromServer(),
         ),
         ChangeNotifierProvider<BahanBakuViewModel>(
           create: (ctx) => BahanBakuViewModel(
