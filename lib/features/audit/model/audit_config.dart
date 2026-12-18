@@ -1028,6 +1028,90 @@ class AuditModuleConfig {
     ],
   );
 
+  static const barangDagang = AuditModuleConfig(
+    module: 'barang_dagang',
+    pkField: 'NoBarangDagang',
+    displayName: 'Barang Dagang',
+    fields: [
+      AuditFieldConfig(
+        idField: 'IdBarangDagang',
+        nameField: 'NamaBarangDagang',
+        displayLabel: 'Barang Dagang',
+        type: AuditFieldType.relational,
+      ),
+      AuditFieldConfig(
+        idField: 'Qty',
+        displayLabel: 'Qty',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'Keterangan',
+        displayLabel: 'Keterangan',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'CreatedAt',
+        displayLabel: 'Tanggal Buat',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'Blok',
+        displayLabel: 'Blok',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'IdLokasi',
+        displayLabel: 'Lokasi',
+        type: AuditFieldType.scalar,
+      ),
+    ],
+  );
+
+  static const bahanPendukung = AuditModuleConfig(
+    module: 'bahan_pendukung',
+    pkField: 'NoBahanPendukung',
+    displayName: 'Bahan Pendukung',
+    fields: [
+      AuditFieldConfig(
+        idField: 'IdCabinetMaterial',
+        nameField: 'NamaBahanPendukung',
+        displayLabel: 'Bahan Pendukung',
+        type: AuditFieldType.relational,
+      ),
+      AuditFieldConfig(
+        idField: 'IdSupplier',
+        nameField: 'NamaSupplier',
+        displayLabel: 'Supplier',
+        type: AuditFieldType.relational,
+      ),
+      AuditFieldConfig(
+        idField: 'Qty',
+        displayLabel: 'Qty',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'Keterangan',
+        displayLabel: 'Keterangan',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'CreatedAt',
+        displayLabel: 'Tanggal Buat',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'Blok',
+        displayLabel: 'Blok',
+        type: AuditFieldType.scalar,
+      ),
+      AuditFieldConfig(
+        idField: 'IdLokasi',
+        displayLabel: 'Lokasi',
+        type: AuditFieldType.scalar,
+      ),
+    ],
+  );
+
   static const bongkarSusun = AuditModuleConfig(
     module: 'bongkar_susun',
     pkField: 'NoBongkarSusun',
@@ -1095,6 +1179,10 @@ class AuditModuleConfig {
         return sortirReject;
       case 'bj_jual':
         return bjJual;
+      case 'barang_dagang':
+        return barangDagang;
+      case 'bahan_pendukung':
+        return bahanPendukung;
       case 'bongkar_susun':
         return bongkarSusun;
       default:

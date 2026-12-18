@@ -184,13 +184,13 @@ class _BahanPendukungRowPopoverState extends State<BahanPendukungRowPopover> {
                 ),
               ),
               divider,
-              /*LabelPopoverMenuTile(
+              LabelPopoverMenuTile(
                 icon: Icons.history_rounded,
                 label: 'History',
                 enabled: true,
                 onTap: () => _runAndClose(widget.onAuditHistory),
               ),
-              divider,*/
+              divider,
               LabelPopoverMenuTile(
                 icon: Icons.print_outlined,
                 label: 'Print',
